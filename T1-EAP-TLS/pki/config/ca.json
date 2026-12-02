@@ -43,4 +43,9 @@
 		"maxVersion": 1.3,
 		"renegotiation": false
 	}
+	"insecureAddress": ":9001",
+	"crl": {
+  		"enabled": true,
+  		"idpURL": "http://ca:9001/1.0/crl"
+	}
 }
