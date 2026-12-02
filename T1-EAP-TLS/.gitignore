@@ -6,6 +6,10 @@ pki/*
 freeradius/certs/*
 !freeradius/certs/.gitkeep
 
+#certificados y clabes de los clientes de prueba
+clients/**/*.key
+clients/**/*.crt
+
 # Capturas de tráfico
 captures/*.pcap
 captures/*.pcapng

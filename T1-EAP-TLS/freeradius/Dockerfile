@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y \
     freeradius \
     freeradius-utils \
     freeradius-common \
+    eapoltest \
     openssl \
     ca-certificates \
     curl \

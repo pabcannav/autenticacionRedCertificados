@@ -35,7 +35,8 @@ services:
 
     volumes:
       - ./freeradius/certs:/etc/freeradius/3.0/certs
-
+      - ./freeradius/config/eap:/etc/freeradius/3.0/mods-available/eap
+      - ./clients:/clients
     depends_on:
       - step-ca
 
