@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T1 · Autenticación de red con certificados EAP-TLS</title>
+<style>
+:root{--bg:#f6f8fb;--paper:#fff;--ink:#172033;--muted:#65718a;--line:#e2e8f0;--blue:#2457c5;--green:#16834a;--red:#bd3030;--code:#101827;--soft:#eef3ff}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+.layout{display:grid;grid-template-columns:280px minmax(0,900px);gap:34px;max-width:1280px;margin:auto;padding:28px}
+nav{position:sticky;top:20px;align-self:start;max-height:calc(100vh - 40px);overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px}
+nav strong{display:block;font-size:1.05rem;margin-bottom:12px}
+nav a{display:block;color:var(--muted);text-decoration:none;font-size:.88rem;padding:5px 8px;border-radius:7px;line-height:1.4}
+nav a:hover{background:var(--soft);color:var(--blue)}
+main{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:clamp(22px,4vw,48px);box-shadow:0 8px 30px #1720330a}
+h1{font-size:2.1rem;line-height:1.2;margin:.2em 0 .4em}h2{font-size:1.55rem;margin:2.1em 0 .7em;padding-bottom:.35em;border-bottom:1px solid var(--line)}h3{font-size:1.15rem;margin:1.5em 0 .5em}p{margin:.65em 0}li{margin:.25em 0}
+.lead{font-size:1.08rem;color:var(--muted)}.tag{display:inline-block;background:#e8f7ee;color:#126b3c;border-radius:20px;padding:3px 11px;font-size:.8rem;font-weight:700}
+.note{padding:14px 17px;border-left:4px solid var(--blue);background:#f1f5ff;border-radius:7px;margin:18px 0}
+.warn{border-left-color:#d58a13;background:#fff8e9}.good{border-left-color:var(--green);background:#effaf3}
+pre{overflow:auto;background:var(--code);color:#e5edf8;padding:17px;border-radius:10px;font: .86rem/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}p code,li code{background:#eef1f6;padding:2px 5px;border-radius:4px}
+table{width:100%;border-collapse:collapse;margin:15px 0;font-size:.93rem}th,td{text-align:left;border-bottom:1px solid var(--line);padding:10px 12px;vertical-align:top}th{background:#f5f7fb}
+.diagram{border:1px solid var(--line);background:#fbfcff;border-radius:12px;padding:18px;text-align:center;margin:18px 0}.node{display:inline-block;border:1px solid #cbd5e1;border-radius:9px;padding:12px 18px;background:white;margin:5px}.arrow{color:var(--muted);font-size:1.3rem}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px;background:#fff}
+.status{font-weight:700}.ok{color:var(--green)}.fail{color:var(--red)}
+.checklist li{list-style:"☐  ";padding-left:5px}
+footer{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);margin-top:3em;padding-top:18px}
+@media(max-width:850px){.layout{display:block;padding:12px}nav{position:relative;top:auto;max-height:none;margin-bottom:14px}nav .links{columns:2}main{padding:22px}h1{font-size:1.7rem}}
+@media(max-width:520px){nav .links{columns:1}.cols{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
+@media print{body{background:white}.layout{display:block;padding:0}nav{display:none}main{border:0;box-shadow:none;padding:0;max-width:none}pre{white-space:pre-wrap;overflow-wrap:anywhere}h2{break-after:avoid}}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="Índice de contenidos">
+<strong>Contenido</strong>
+<div class="links">
+<a href="#arquitectura">1. Arquitectura</a>
+<a href="#ubuntu">2. Preparar Ubuntu</a>
+<a href="#estructura">3. Estructura del proyecto</a>
+<a href="#docker">4. Infraestructura Docker</a>
+<a href="#pki">5. PKI con step-ca</a>
+<a href="#certificados">6. Emitir certificados</a>
+<a href="#freeradius">7. FreeRADIUS y EAP-TLS</a>
+<a href="#valido">8. Cliente válido</a>
+<a href="#revocado">9. Certificado revocado</a>
+<a href="#caducado">10. Certificado caducado</a>
+<a href="#ldap">11. LDAP y grupos</a>
+<a href="#vlan">12. VLAN según grupo</a>
+<a href="#mab">13. Impresora y MAB</a>
+<a href="#wireshark">14. Excelencia: Wireshark</a>
+<a href="#script">15. Script de gestión</a>
+<a href="#orden">16. Orden de trabajo</a>
+<a href="#entrega">17. Entrega al profesor</a>
+<a href="#notas">18. Consideraciones técnicas</a>
+</div>
+</nav>
+<main>
+<header>
+<span class="tag">Laboratorio · Ubuntu + Docker</span>
+<h1>T1 · Autenticación de red con certificados (EAP-TLS)</h1>
+<p class="lead">Guía de montaje y desarrollo paso a paso para una única máquina virtual Ubuntu, sin switches físicos ni hardware de red adicional.</p>
+</header>
+
+<h2 id="arquitectura">1. Arquitectura del laboratorio</h2>
+<p>El laboratorio se ejecuta en una única VM Ubuntu 24.04 con Docker Compose. Se montan dos servicios principales y se utilizan herramientas locales para simular los equipos y las peticiones de red.</p>
+<div class="diagram">
+<div class="node"><b>Ubuntu 24.04</b><br><small>Docker Engine + Compose</small></div><div class="arrow">↓</div>
+<div class="cols">
+<div class="card"><b>step-ca</b><br>PKI, certificados y revocación<br><code>172.30.0.10</code></div>
+<div class="card"><b>FreeRADIUS 3.2</b><br>EAP-TLS y autorización<br><code>172.30.0.20</code></div>
+<div class="card"><b>eapol_test</b><br>Cliente/suplicante simulado</div>
+<div class="card"><b>radclient</b><br>NAS simulado y MAB</div>
+</div>
+<div class="arrow">↓</div><div class="node"><b>Red Docker privada</b><br><code>172.30.0.0/24</code></div>
+</div>
+<table><tr><th>Componente</th><th>Función</th></tr>
+<tr><td>step-ca</td><td>Emite y administra certificados de empresa.</td></tr><tr><td>FreeRADIUS</td><td>Valida certificados y autoriza el acceso.</td></tr><tr><td>eapol_test</td><td>Simula suplicantes EAP para probar la autenticación.</td></tr><tr><td>radclient</td><td>Envía peticiones RADIUS, incluida una simulación MAB.</td></tr><tr><td>LDAP (opcional)</td><td>Almacena identidades y grupos.</td></tr><tr><td>Wireshark (opcional)</td><td>Captura y analiza intercambios EAP/RADIUS.</td></tr></table>
+<div class="note warn"><b>Limitación del laboratorio:</b> sin switch físico no se cierra realmente un puerto Ethernet ni se aplica una VLAN a una interfaz física. Se simula el autenticador a nivel RADIUS y se comprueban los atributos VLAN devueltos por el servidor.</div>
+<p>En P6 se utilizaba FreeRADIUS con EAP-TTLS/PAP y usuarios en un fichero. En este trabajo se sustituye la autenticación mediante contraseña por EAP-TLS y certificados de cliente. La práctica P6 también empleaba los atributos <code>Tunnel-Type</code>, <code>Tunnel-Medium-Type</code> y <code>Tunnel-Private-Group-ID</code> para indicar la VLAN.</p>
+
+<h2 id="ubuntu">2. Preparar Ubuntu</h2>
+<p>Requisitos recomendados: Ubuntu Server 24.04 LTS, 2 CPU, 4 GB RAM, 30 GB de disco y conexión a Internet durante la instalación.</p>
+<pre>sudo apt update
+sudo apt upgrade -y
+sudo apt install -y curl wget git nano jq openssl iproute2 \
+  iputils-ping tcpdump wireshark-common eapoltest freeradius-utils</pre>
+<p>Instala Docker y Compose:</p>
+<pre>sudo apt install -y docker.io docker-compose-v2
+sudo systemctl enable --now docker
+sudo docker version
+sudo docker compose version</pre>
+<p>Opcionalmente, permite usar Docker sin <code>sudo</code>:</p>
+<pre>sudo usermod -aG docker "$USER"</pre>
+<p>Cierra sesión y vuelve a entrar. Comprueba con <code>docker ps</code>.</p>
+
+<h2 id="estructura">3. Crear la estructura del proyecto</h2>
+<pre>mkdir -p ~/T1-EAP-TLS
+cd ~/T1-EAP-TLS
+mkdir -p freeradius/config freeradius/certs pki clients scripts captures</pre>
+<pre>T1-EAP-TLS/
+├── docker-compose.yml
+├── freeradius/
+│   ├── Dockerfile
+│   ├── config/
+│   │   ├── clients.conf
+│   │   └── eap
+│   └── certs/
+├── pki/
+├── clients/
+│   ├── valid/
+│   ├── revoked/
+│   └── expired/
+├── scripts/
+└── captures/</pre>
+
+<h2 id="docker">4. Crear la infraestructura Docker</h2>
+<h3>4.1. Dockerfile de FreeRADIUS</h3>
+<p>Crea <code>freeradius/Dockerfile</code>:</p>
+<pre>FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
+    freeradius freeradius-utils freeradius-common \
+    openssl ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+
+EXPOSE 1812/udp 1813/udp
+CMD ["freeradius", "-X"]</pre>
+<h3>4.2. Docker Compose</h3>
+<p>Crea <code>docker-compose.yml</code>:</p>
+<pre>services:
+  step-ca:
+    image: smallstep/step-ca:latest
+    container_name: step-ca
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - ./pki:/home/step
+    environment:
+      - STEPPATH=/home/step
+    networks:
+      lab:
+        ipv4_address: 172.30.0.10
+
+  freeradius:
+    build:
+      context: ./freeradius
+    container_name: freeradius
+    restart: unless-stopped
+    ports:
+      - "1812:1812/udp"
+      - "1813:1813/udp"
+    volumes:
+      - ./freeradius/certs:/etc/freeradius/3.0/certs
+    depends_on:
+      - step-ca
+    networks:
+      lab:
+        ipv4_address: 172.30.0.20
+
+networks:
+  lab:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24</pre>
+<p>Construye y arranca:</p>
+<pre>docker compose build
+docker compose up -d
+docker compose ps
+docker compose logs -f</pre>
+<p>El puerto UDP 1812 se utiliza para autenticación RADIUS y el 1813 para accounting.</p>
+
+<h2 id="pki">5. Crear la PKI con step-ca</h2>
+<p>La PKI (Public Key Infrastructure) permite emitir, distribuir, verificar y revocar certificados digitales.</p>
+<div class="diagram">
+<div class="node"><b>CA raíz EMPRESA</b><br><small>Raíz de confianza</small></div><div class="arrow">↓</div>
+<div class="node"><b>CA intermedia step-ca</b><br><small>Emite certificados</small></div><div class="arrow">↓</div>
+<div class="cols"><div class="card"><b>Certificado RADIUS</b><br>Uso serverAuth</div><div class="card"><b>Certificados cliente</b><br>Uso clientAuth</div></div>
+</div>
+<h3>5.1. Inicializar step-ca</h3>
+<pre>cd ~/T1-EAP-TLS
+openssl rand -base64 32 > pki/password.txt
+chmod 600 pki/password.txt</pre>
+<p>Inicializa la CA:</p>
+<pre>docker run --rm -it \
+  --entrypoint step \
+  -e STEPPATH=/home/step \
+  -v "$PWD/pki:/home/step" \
+  smallstep/step-ca:latest \
+  ca init \
+  --name "EMPRESA-CA" \
+  --dns ca \
+  --address ":9000" \
+  --provisioner admin</pre>
+<p>Sigue el asistente y guarda de forma segura las contraseñas de la CA y del provisioner. Después:</p>
+<pre>docker compose up -d step-ca
+docker compose logs -f step-ca
+ls -l pki/certs/</pre>
+<h3>5.2. CA raíz</h3>
+<p>El certificado público de la CA se encuentra normalmente en <code>pki/certs/root_ca.crt</code>. Cópialo a FreeRADIUS:</p>
+<pre>cp pki/certs/root_ca.crt freeradius/certs/</pre>
+<div class="note warn">No copies la clave privada de la CA raíz a FreeRADIUS ni a los clientes. La clave privada de la raíz debe permanecer protegida.</div>
+<h3>5.3. Revocación mediante CRL</h3>
+<p>Para que un certificado revocado deje de autenticarse, no basta con la revocación pasiva de step-ca: FreeRADIUS/OpenSSL debe comprobar una CRL actualizada.</p>
+<p>Activa el servidor CRL en <code>pki/config/ca.json</code>, integrando estas propiedades en el objeto JSON raíz existente:</p>
+<pre>"insecureAddress": ":9001",
+"crl": {
+  "enabled": true,
+  "idpURL": "http://ca:9001/1.0/crl"
+}</pre>
+<p>La configuración de la plantilla X.509 de los clientes debe incluir un punto de distribución CRL. Ejemplo de contenido conceptual para una plantilla de certificados cliente:</p>
+<pre>{
+  "subject": {{ toJson .Subject }},
+  "sans": {{ toJson .SANs }},
+  "keyUsage": ["digitalSignature"],
+  "extKeyUsage": ["clientAuth"],
+  "crlDistributionPoints": [
+    "http://ca:9001/1.0/crl"
+  ]
+}</pre>
+<p>Guarda la plantilla como <code>pki/templates/client.tpl</code> y asígnala al provisioner mediante <code>step ca provisioner update</code> con la opción <code>--x509-template</code>. Reinicia step-ca tras modificar su configuración.</p>
+<div class="note">Comprueba la documentación de la versión concreta de step-ca instalada para confirmar la estructura de <code>ca.json</code>, la sintaxis de actualización del provisioner y la ruta exacta de la CRL. No sustituyas el JSON completo por los fragmentos anteriores.</div>
+
+<h2 id="certificados">6. Emitir certificados</h2>
+<p>Prepara el cliente step y haz bootstrap contra la CA. El fingerprint debe obtenerse del certificado raíz real:</p>
+<pre>openssl x509 -in pki/certs/root_ca.crt -noout -fingerprint -sha256</pre>
+<p>Ejemplo de bootstrap (ajusta la ruta de red y la URL a tu configuración):</p>
+<pre>docker run --rm \
+  --entrypoint step \
+  -e STEPPATH=/home/step \
+  -v "$PWD/pki:/home/step" \
+  smallstep/step-ca:latest \
+  ca bootstrap --ca-url https://ca:9000 \
+  --fingerprint FINGERPRINT_REAL_DE_LA_CA</pre>
+<p>Para simplificar comandos, puede crearse una función en la terminal. Ajusta el nombre real de la red Compose con <code>docker network ls</code>:</p>
+<pre>stepcli() {
+  docker run --rm \
+    --entrypoint step \
+    -e STEPPATH=/home/step \
+    -v "$PWD/pki:/home/step" \
+    -v "$PWD/clients:/clients" \
+    --network NOMBRE_REAL_RED_COMPOSE \
+    smallstep/step-ca:latest "$@"
+}</pre>
+<h3>6.1. Certificado del servidor RADIUS</h3>
+<pre>stepcli ca certificate \
+  radius.lab \
+  /home/step/radius.crt \
+  /home/step/radius.key \
+  --san radius \
+  --provisioner admin
+
+cp pki/radius.crt freeradius/certs/
+cp pki/radius.key freeradius/certs/
+chmod 640 freeradius/certs/radius.key</pre>
+<p>El certificado del servidor debe incluir el uso extendido <code>serverAuth</code> y los nombres DNS con los que se conectará el cliente.</p>
+<h3>6.2. Certificado válido</h3>
+<pre>stepcli ca certificate \
+  equipo-01 \
+  /clients/valid/client.crt \
+  /clients/valid/client.key \
+  --provisioner admin</pre>
+<h3>6.3. Certificado para revocar</h3>
+<pre>stepcli ca certificate \
+  equipo-revocado \
+  /clients/revoked/client.crt \
+  /clients/revoked/client.key \
+  --provisioner admin</pre>
+<h3>6.4. Certificado de corta duración</h3>
+<pre>stepcli ca certificate \
+  equipo-caducado \
+  /clients/expired/client.crt \
+  /clients/expired/client.key \
+  --provisioner admin \
+  --not-after=1m</pre>
+<p>Comprueba las fechas y usos de los certificados:</p>
+<pre>openssl x509 -in clients/valid/client.crt -noout -subject -issuer -dates
+openssl x509 -in clients/valid/client.crt -noout -text</pre>
+
+<h2 id="freeradius">7. Configurar FreeRADIUS para EAP-TLS</h2>
+<p>En P6 el esquema era EAP-TTLS con PAP dentro del túnel TLS. Ahora el cliente también presenta su certificado y demuestra que posee la clave privada correspondiente.</p>
+<h3>7.1. Cliente RADIUS</h3>
+<p>Crea <code>freeradius/config/clients.conf</code>:</p>
+<pre>client docker-gateway {
+    ipaddr = 172.30.0.1
+    secret = T1_RADIUS_SECRET
+    shortname = docker-gateway
+}</pre>
+<p>El secreto compartido protege la comunicación RADIUS entre el NAS simulado y el servidor; no sustituye a los certificados.</p>
+<h3>7.2. Módulo EAP</h3>
+<p>Crea <code>freeradius/config/eap</code>:</p>
+<pre>eap {
+    default_eap_type = tls
+    timer_expire = 60
+    ignore_unknown_eap_types = no
+    max_sessions = ${max_requests}
+
+    tls-config tls-common {
+        private_key_file = /etc/freeradius/3.0/certs/radius.key
+        certificate_file = /etc/freeradius/3.0/certs/radius.crt
+        ca_file = /etc/freeradius/3.0/certs/root_ca.crt
+        ca_path = /etc/freeradius/3.0/certs/crl
+        check_crl = yes
+        check_all_crl = yes
+        tls_min_version = "1.2"
+    }
+
+    tls {
+        tls = tls-common
+    }
+}</pre>
+<p>Los parámetros principales son:</p>
+<ul><li><code>certificate_file</code>: certificado del servidor.</li><li><code>private_key_file</code>: clave privada del servidor.</li><li><code>ca_file</code>: CA de confianza para verificar certificados cliente.</li><li><code>check_crl</code>: habilita la comprobación de revocación, si la CRL está correctamente instalada y accesible.</li></ul>
+<h3>7.3. Instalar y actualizar CRL</h3>
+<pre>mkdir -p freeradius/certs/crl
+curl -f http://localhost:9001/1.0/crl \
+  -o freeradius/certs/crl/ca.crl
+sudo openssl rehash freeradius/certs/crl</pre>
+<p>La CRL descargada debe corresponder a la CA emisora y estar en un formato que OpenSSL pueda leer.</p>
+<h3>7.4. Montar configuraciones en Docker</h3>
+<p>Amplía los volúmenes del servicio FreeRADIUS en <code>docker-compose.yml</code>:</p>
+<pre>volumes:
+  - ./freeradius/certs:/etc/freeradius/3.0/certs
+  - ./freeradius/config/clients.conf:/etc/freeradius/3.0/clients.conf
+  - ./freeradius/config/eap:/etc/freeradius/3.0/mods-enabled/eap</pre>
+<p>Reconstruye y revisa logs:</p>
+<pre>docker compose up -d --build
+docker compose logs -f freeradius</pre>
+<p>Cuando la configuración sea válida, FreeRADIUS debe quedar listo para procesar peticiones. Si falla, revisa primero rutas, permisos, sintaxis y correspondencia entre clave y certificado.</p>
+
+<h2 id="valido">8. Primera prueba: cliente válido</h2>
+<p>Crea <code>clients/valid/eap-tls.conf</code>. Sustituye la ruta absoluta por la ruta real de tu directorio de proyecto:</p>
+<pre>network={
+    key_mgmt=IEEE8021X
+    eap=TLS
+    identity="equipo-01"
+    ca_cert="/RUTA/ABSOLUTA/T1-EAP-TLS/pki/certs/root_ca.crt"
+    client_cert="/RUTA/ABSOLUTA/T1-EAP-TLS/clients/valid/client.crt"
+    private_key="/RUTA/ABSOLUTA/T1-EAP-TLS/clients/valid/client.key"
+}</pre>
+<p>Ejecuta la prueba:</p>
+<pre>eapol_test \
+  -c clients/valid/eap-tls.conf \
+  -a 127.0.0.1 \
+  -p 1812 \
+  -s T1_RADIUS_SECRET</pre>
+<p>En otra terminal, observa FreeRADIUS:</p>
+<pre>docker compose logs -f freeradius</pre>
+<div class="note good"><b>Resultado esperado:</b> autenticación satisfactoria (<code>SUCCESS</code> / Access-Accept). Los logs deben mostrar la negociación EAP-TLS y la validación del certificado cliente.</div>
+<p>Esto demuestra que el equipo presenta un certificado emitido por la CA de confianza y acredita la posesión de su clave privada, sin utilizar una contraseña PAP.</p>
+
+<h2 id="revocado">9. Segunda prueba: certificado revocado</h2>
+<p>Revoca el certificado:</p>
+<pre>stepcli ca revoke \
+  --cert /clients/revoked/client.crt \
+  --key /clients/revoked/client.key</pre>
+<p>Actualiza la CRL y los índices de OpenSSL:</p>
+<pre>curl -f http://localhost:9001/1.0/crl \
+  -o freeradius/certs/crl/ca.crl
+sudo openssl rehash freeradius/certs/crl
+docker compose restart freeradius</pre>
+<p>Crea <code>clients/revoked/eap-tls.conf</code> con las rutas del certificado revocado:</p>
+<pre>network={
+    key_mgmt=IEEE8021X
+    eap=TLS
+    identity="equipo-revocado"
+    ca_cert="/RUTA/ABSOLUTA/T1-EAP-TLS/pki/certs/root_ca.crt"
+    client_cert="/RUTA/ABSOLUTA/T1-EAP-TLS/clients/revoked/client.crt"
+    private_key="/RUTA/ABSOLUTA/T1-EAP-TLS/clients/revoked/client.key"
+}</pre>
+<p>Ejecuta:</p>
+<pre>eapol_test \
+  -c clients/revoked/eap-tls.conf \
+  -a 127.0.0.1 \
+  -p 1812 \
+  -s T1_RADIUS_SECRET</pre>
+<div class="note warn"><b>Resultado esperado:</b> FAILURE / Access-Reject. Si sigue autenticando, comprueba el CRL Distribution Point, que la CRL contiene el número de serie, que se ha actualizado y que FreeRADIUS/OpenSSL la está consultando realmente.</div>
+
+<h2 id="caducado">10. Tercera prueba: certificado caducado</h2>
+<p>Comprueba primero la fecha de expiración:</p>
+<pre>openssl x509 -in clients/expired/client.crt -noout -dates</pre>
+<p>Crea <code>clients/expired/eap-tls.conf</code>:</p>
+<pre>network={
+    key_mgmt=IEEE8021X
+    eap=TLS
+    identity="equipo-caducado"
+    ca_cert="/RUTA/ABSOLUTA/T1-EAP-TLS/pki/certs/root_ca.crt"
+    client_cert="/RUTA/ABSOLUTA/T1-EAP-TLS/clients/expired/client.crt"
+    private_key="/RUTA/ABSOLUTA/T1-EAP-TLS/clients/expired/client.key"
+}</pre>
+<p>Una vez superada la fecha de validez:</p>
+<pre>eapol_test \
+  -c clients/expired/eap-tls.conf \
+  -a 127.0.0.1 \
+  -p 1812 \
+  -s T1_RADIUS_SECRET</pre>
+<p><b>Resultado esperado:</b> FAILURE / Access-Reject por certificado fuera de su periodo de validez.</p>
+<table><tr><th>Prueba</th><th>Resultado esperado</th></tr><tr><td>Certificado válido</td><td class="status ok">Access-Accept</td></tr><tr><td>Certificado revocado</td><td class="status fail">Access-Reject</td></tr><tr><td>Certificado caducado</td><td class="status fail">Access-Reject</td></tr><tr><td>Sin certificado</td><td class="status fail">Access-Reject</td></tr></table>
+
+<h2 id="ldap">11. Ampliación: usuarios y grupos con LDAP</h2>
+<p>LDAP permite asociar la identidad autenticada mediante certificado a un usuario o dispositivo y a uno o varios grupos. EAP-TLS realiza la autenticación criptográfica; LDAP se utiliza aquí para autorización y consulta de grupos, no para sustituir el certificado por una contraseña.</p>
+<div class="diagram"><div class="node">Cliente con certificado</div><div class="arrow">↓</div><div class="node">FreeRADIUS · valida certificado</div><div class="arrow">↓</div><div class="node">OpenLDAP · consulta grupo</div><div class="arrow">↓</div><div class="node">Política de acceso · VLAN</div></div>
+<h3>11.1. Añadir OpenLDAP a Compose</h3>
+<p>Como servicio adicional:</p>
+<pre>ldap:
+  image: osixia/openldap:1.5.0
+  container_name: ldap
+  restart: unless-stopped
+  environment:
+    LDAP_ORGANISATION: "EMPRESA"
+    LDAP_DOMAIN: "empresa.local"
+    LDAP_ADMIN_PASSWORD: "CambiarLDAP123!"
+  ports:
+    - "389:389"
+  networks:
+    lab:
+      ipv4_address: 172.30.0.30</pre>
+<p>Arranca el servicio:</p>
+<pre>docker compose up -d ldap</pre>
+<p>Es una configuración de laboratorio. En producción se debe proteger el tráfico LDAP con LDAPS o StartTLS y gestionar los secretos adecuadamente.</p>
+<h3>11.2. Crear grupos</h3>
+<p>Crea <code>ldap-groups.ldif</code>:</p>
+<pre>dn: ou=groups,dc=empresa,dc=local
+objectClass: organizationalUnit
+ou: groups
+
+dn: cn=empleados,ou=groups,dc=empresa,dc=local
+objectClass: groupOfNames
+cn: empleados
+member: cn=admin,dc=empresa,dc=local
+
+dn: cn=administracion,ou=groups,dc=empresa,dc=local
+objectClass: groupOfNames
+cn: administracion
+member: cn=admin,dc=empresa,dc=local
+
+dn: cn=impresoras,ou=groups,dc=empresa,dc=local
+objectClass: groupOfNames
+cn: impresoras
+member: cn=admin,dc=empresa,dc=local</pre>
+<p>Importa los grupos:</p>
+<pre>ldapadd -x \
+  -H ldap://localhost:389 \
+  -D "cn=admin,dc=empresa,dc=local" \
+  -w 'CambiarLDAP123!' \
+  -f ldap-groups.ldif</pre>
+<p>Después crea las entradas de dispositivos y añade cada DN al grupo correspondiente. Las entradas de ejemplo usan el administrador como miembro inicial para satisfacer el esquema <code>groupOfNames</code>; no representan todavía los dispositivos reales.</p>
+<h3>11.3. Integrar FreeRADIUS con LDAP</h3>
+<p>Configura y habilita el módulo LDAP de FreeRADIUS. Parámetros de referencia:</p>
+<pre>LDAP server: ldap
+Base DN: dc=empresa,dc=local
+Groups DN: ou=groups,dc=empresa,dc=local</pre>
+<p>El flujo de autorización será:</p>
+<ol><li>FreeRADIUS recibe la identidad del certificado.</li><li>Valida la firma, fechas y revocación.</li><li>Relaciona la identidad del certificado con una entrada LDAP.</li><li>Consulta los grupos de esa entrada.</li><li>Devuelve los atributos de VLAN de la política aplicable.</li></ol>
+
+<h2 id="vlan">12. Asignación de VLAN según grupo</h2>
+<table><tr><th>Grupo LDAP</th><th>Tipo de equipo</th><th>VLAN de ejemplo</th></tr><tr><td>empleados</td><td>Ordenadores corporativos</td><td>30</td></tr><tr><td>administracion</td><td>Equipos administrativos</td><td>20</td></tr><tr><td>impresoras</td><td>Impresoras autorizadas</td><td>40</td></tr></table>
+<p>FreeRADIUS debe devolver los tres atributos:</p>
+<pre>Tunnel-Type = VLAN
+Tunnel-Medium-Type = IEEE-802
+Tunnel-Private-Group-ID = "30"</pre>
+<p>La política lógica sería: empleados → VLAN 30; administración → VLAN 20; impresoras → VLAN 40. Implementa la consulta LDAP y la asignación en la política de autorización/post-auth adecuada. La respuesta RADIUS se puede comprobar con radclient; sin switch, no se aplica físicamente la VLAN.</p>
+
+<h2 id="mab">13. Simular una impresora mediante MAB</h2>
+<p>Algunos dispositivos antiguos no admiten 802.1X. MAB (MAC Authentication Bypass) permite identificarlos por su dirección MAC, aunque ofrece menos seguridad porque una MAC se puede falsificar.</p>
+<p>Ejemplo de entrada autorizada en el fichero de usuarios de FreeRADIUS:</p>
+<pre>AA-BB-CC-DD-EE-FF Cleartext-Password := "AA-BB-CC-DD-EE-FF"
+    Tunnel-Type = VLAN,
+    Tunnel-Medium-Type = IEEE-802,
+    Tunnel-Private-Group-ID = "40"</pre>
+<p>Prueba con radclient:</p>
+<pre>printf '%s\\n' \
+'User-Name = "AA-BB-CC-DD-EE-FF"' \
+'User-Password = "AA-BB-CC-DD-EE-FF"' \
+'Calling-Station-Id = "AA-BB-CC-DD-EE-FF"' \
+'Service-Type = Call-Check' \
+| radclient -x 127.0.0.1:1812 auth T1_RADIUS_SECRET</pre>
+<p>Resultado esperado para la MAC autorizada: Access-Accept y los atributos de VLAN 40. Para una MAC no autorizada, Access-Reject. Integra esta entrada en el fichero y en el flujo de autorización que realmente consulta tu instancia de FreeRADIUS.</p>
+<div class="note warn">MAB no equivale a EAP-TLS: la dirección MAC puede suplantarse. Restringe estos dispositivos a una VLAN de alcance limitado y no uses MAB como sustituto general de certificados.</div>
+
+<h2 id="wireshark">14. Excelencia: Wireshark y comparación de protocolos</h2>
+<p>Esta opción permite comparar la autenticación de P6 (EAP-TTLS/PAP) con EAP-TLS y explicar las mejoras de seguridad.</p>
+<h3>14.1. Capturar tráfico</h3>
+<pre>sudo apt install -y wireshark
+sudo wireshark</pre>
+<p>Selecciona la interfaz apropiada y utiliza el filtro:</p>
+<pre>radius || eapol</pre>
+<p>Ejecuta la prueba EAP-TLS mientras capturas:</p>
+<pre>eapol_test -c clients/valid/eap-tls.conf \
+  -a 127.0.0.1 -p 1812 -s T1_RADIUS_SECRET</pre>
+<p>Guarda como <code>captures/eap-tls.pcapng</code>. Para comparar, recupera la configuración y el entorno de P6 y captura también EAP-TTLS/PAP como <code>captures/eap-ttls.pcapng</code>.</p>
+<h3>14.2. Comparación</h3>
+<table><tr><th>Característica</th><th>EAP-TTLS/PAP</th><th>EAP-TLS</th></tr>
+<tr><td>Certificado de servidor</td><td>Sí</td><td>Sí</td></tr>
+<tr><td>Certificado de cliente</td><td>No es requisito del método</td><td>Sí</td></tr>
+<tr><td>Credenciales</td><td>Usuario y contraseña dentro del túnel</td><td>Certificado y prueba de posesión de clave privada</td></tr>
+<tr><td>Autenticación mutua por certificados</td><td>No</td><td>Sí</td></tr>
+<tr><td>Gestión de certificados de cliente</td><td>No es necesaria para el cliente</td><td>Necesaria</td></tr></table>
+<p>Conclusión: EAP-TLS vincula la identidad del dispositivo a un certificado y a su clave privada. El robo de una contraseña por sí solo no permite autenticarse. Además, la empresa puede revocar el certificado de un dispositivo comprometido.</p>
+<div class="note">Con eapol_test se genera una prueba EAP contra RADIUS. Sin un switch físico no se reproduce necesariamente el intercambio EAPOL real entre switch y suplicante. Distingue en la memoria EAP encapsulado en RADIUS de EAPOL sobre Ethernet.</div>
+
+<h2 id="script">15. Script de gestión del laboratorio</h2>
+<p>Crea <code>lab.sh</code> en el directorio del proyecto:</p>
+<pre>#!/bin/bash
+set -e
+PROJECT="$HOME/T1-EAP-TLS"
+cd "$PROJECT"
+
+case "$1" in
+  start)
+    docker compose up -d --build
+    ;;
+  stop)
+    docker compose down
+    ;;
+  restart)
+    docker compose restart
+    ;;
+  status)
+    docker compose ps
+    ;;
+  logs)
+    docker compose logs -f
+    ;;
+  radius)
+    docker compose logs -f freeradius
+    ;;
+  ca)
+    docker compose logs -f step-ca
+    ;;
+  test-valid)
+    eapol_test -c "$PROJECT/clients/valid/eap-tls.conf" \
+      -a 127.0.0.1 -p 1812 -s T1_RADIUS_SECRET
+    ;;
+  test-revoked)
+    eapol_test -c "$PROJECT/clients/revoked/eap-tls.conf" \
+      -a 127.0.0.1 -p 1812 -s T1_RADIUS_SECRET
+    ;;
+  test-expired)
+    eapol_test -c "$PROJECT/clients/expired/eap-tls.conf" \
+      -a 127.0.0.1 -p 1812 -s T1_RADIUS_SECRET
+    ;;
+  *)
+    echo "Uso: ./lab.sh {start|stop|restart|status|logs|radius|ca|test-valid|test-revoked|test-expired}"
+    exit 1
+    ;;
+esac</pre>
+<p>Hazlo ejecutable:</p>
+<pre>chmod +x lab.sh</pre>
+<p>Ejemplos:</p>
+<pre>./lab.sh start
+./lab.sh status
+./lab.sh radius
+./lab.sh test-valid
+./lab.sh stop</pre>
+<p>El script presupone que ya has inicializado la PKI, creado las configuraciones y emitido los certificados. Sustituye el secreto de ejemplo por el mismo secreto definido en <code>clients.conf</code>.</p>
+
+<h2 id="orden">16. Orden recomendado de realización</h2>
+<ol class="checklist">
+<li>Instalar Ubuntu, Docker y Compose.</li>
+<li>Crear la estructura del proyecto y levantar contenedores.</li>
+<li>Inicializar CA raíz/intermedia y provisioner.</li>
+<li>Emitir certificado del servidor y certificados cliente.</li>
+<li>Configurar CRL activa y su distribución.</li>
+<li>Configurar FreeRADIUS y EAP-TLS.</li>
+<li>Conseguir Access-Accept con el certificado válido.</li>
+<li>Conseguir Access-Reject con certificado revocado.</li>
+<li>Conseguir Access-Reject con certificado caducado.</li>
+<li>Probar el rechazo de un cliente sin certificado.</li>
+<li>Incorporar LDAP, usuarios y grupos.</li>
+<li>Configurar asignación de VLAN según grupo.</li>
+<li>Simular impresora MAB con radclient.</li>
+<li>Capturar y comparar TTLS/PAP con EAP-TLS.</li>
+<li>Guardar logs, capturas y evidencias para la memoria.</li>
+</ol>
+
+<h2 id="entrega">17. Qué entregar al profesor</h2>
+<table><tr><th>Apartado</th><th>Evidencia recomendable</th></tr>
+<tr><td>Arquitectura</td><td>Diagrama de Docker y direcciones IP.</td></tr>
+<tr><td>PKI</td><td>CA raíz, certificados y datos de emisión.</td></tr>
+<tr><td>FreeRADIUS</td><td>Configuración EAP-TLS y logs de arranque.</td></tr>
+<tr><td>Cliente válido</td><td>Salida de eapol_test con Access-Accept.</td></tr>
+<tr><td>Certificado revocado</td><td>Prueba Access-Reject y evidencia de CRL.</td></tr>
+<tr><td>Certificado caducado</td><td>Fechas del certificado y Access-Reject.</td></tr>
+<tr><td>LDAP</td><td>Usuarios, grupos y consultas.</td></tr>
+<tr><td>VLAN dinámica</td><td>Atributos RADIUS devueltos.</td></tr>
+<tr><td>MAB</td><td>radclient para MAC permitida y no permitida.</td></tr>
+<tr><td>Excelencia</td><td>Capturas pcapng y comparación razonada.</td></tr></table>
+
+<h2 id="notas">18. Consideraciones técnicas importantes</h2>
+<ul>
+<li><b>Nombres Docker:</b> utiliza el nombre DNS interno del servicio Compose o declara un alias. Si la URL CRL usa <code>http://ca:9001/...</code>, debe existir un alias <code>ca</code> resoluble dentro de la red Docker; de lo contrario, utiliza el nombre de servicio correspondiente.</li>
+<li><b>Usos de certificados:</b> el certificado RADIUS necesita <code>serverAuth</code>; los certificados cliente necesitan <code>clientAuth</code>. Verifica también SAN y punto de distribución CRL.</li>
+<li><b>Revocación real:</b> la revocación pasiva de step-ca no demuestra por sí sola el rechazo inmediato. Debes verificar que la CRL publicada contiene el número de serie revocado y que FreeRADIUS/OpenSSL la comprueba.</li>
+<li><b>Rutas de certificados:</b> los ficheros de configuración de eapol_test deben apuntar a rutas absolutas correctas de la VM.</li>
+<li><b>Secretos:</b> cambia los secretos de ejemplo, no los publiques en la memoria y no reutilices las claves privadas de clientes.</li>
+<li><b>Validación:</b> comprueba la sintaxis y la configuración efectiva de FreeRADIUS con su modo de depuración antes de ejecutar las pruebas.</li>
+</ul>
+<div class="note good"><b>Recomendación de trabajo:</b> completa primero el mínimo y consigue los cuatro resultados de autenticación esperados. Solo después incorpora LDAP, VLAN y MAB. La parte más delicada del laboratorio es que la comprobación de revocación funcione realmente de extremo a extremo.</div>
+<footer>Guía de laboratorio T1 · EAP-TLS · Ubuntu + Docker. Los nombres, contraseñas, direcciones y rutas de ejemplo deben adaptarse a la configuración real de la VM.</footer>
+</main>
+</div>
+</body>
+</html>
