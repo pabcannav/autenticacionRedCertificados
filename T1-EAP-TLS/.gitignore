@@ -1,0 +1,11 @@
+# Material de la PKI: se genera en cada máquina, nunca se sube a git
+pki/*
+!pki/.gitkeep
+
+# Certificados y claves que se copian a FreeRADIUS
+freeradius/certs/*
+!freeradius/certs/.gitkeep
+
+# Capturas de tráfico
+captures/*.pcap
+captures/*.pcapng
