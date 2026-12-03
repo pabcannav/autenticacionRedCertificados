@@ -1,6 +1,6 @@
 {
 	"ca-url": "https://ca:9000",
 	"ca-config": "/home/step/config/ca.json",
-	"fingerprint": "662fec02f915a5d34b6f9a58697cb8c899f7400100cb29d10c87e63135a4d871",
+	"fingerprint": "f4c03d424150fa485752c657ec2661db0cbb67a2271c5571198c155b8537c77c",
 	"root": "/home/step/certs/root_ca.crt"
 }

@@ -4,7 +4,13 @@
 	"crt": "/home/step/certs/intermediate_ca.crt",
 	"key": "/home/step/secrets/intermediate_ca_key",
 	"address": ":9000",
-	"insecureAddress": "",
+	"insecureAddress": ":9001",
+	"crl": {
+		"enabled": true,
+		"generateOnRevoke": true,
+		"cacheDuration": "1h",
+		"idpURL": "http://ca:9001/1.0/crl"
+	},
 	"dnsNames": [
 		"ca"
 	],
@@ -24,13 +30,23 @@
 				"key": {
 					"use": "sig",
 					"kty": "EC",
-					"kid": "9l_DqkZm6VcWTaUT54mWqcENuYErM6mvvuPFH4IiQsM",
+					"kid": "2sdNDrksxkNAdUEmZqIiIocj7xcb_sxgC4nPi5hNvN0",
 					"crv": "P-256",
 					"alg": "ES256",
-					"x": "1efLA6pew7CUt6o_YATH6aRokpezBe8IWoaBKqeLsOs",
-					"y": "oVWcgv0I9sB-fpfTpXnyIDw27XvZY2Mw7Vkb8suf-yY"
+					"x": "ZN7g9oI-fI8utOw51rgvm9Cgg_-nYj84X2mMdYwBufM",
+					"y": "lmTNnXUizih-NsumecWA4Yy65t-8hRcF2e-WVqGC1Ac"
 				},
-				"encryptedKey": "eyJhbGciOiJQQkVTMi1IUzI1NitBMTI4S1ciLCJjdHkiOiJqd2sranNvbiIsImVuYyI6IkEyNTZHQ00iLCJwMmMiOjYwMDAwMCwicDJzIjoicHVyU3B2eTZJRkF1bmx2UE9fUUZvdyJ9.5RHqeRAOAto36hpurHOcRQScwqxKNzh-UH20HqZfi4Pgd-9JXfW2Dw.W885A-OIsoN1M-rk.ryF-9EQDITuMBV8DkBMp8JrGYt14CRrp4I31G1kZkhoy6F7zkekytxmW3sFyE6KfLGimmd_hm7geyjhfbxvhhpcURnooBrbdjVoEKAnRtByHySFW2lOk6rXHI8K0nGKx7871eb3aCpYpUdMl7gmBvVFK_5o0fvKd5UZkDpTtZa3tgWfBfWlE9iy2mDwN7f74QxWUixXLu3cYZhFU-rdTw6sBX_e7aAygnW2FPLpI3Md4qbdkNgAS0iMt-XUYw7kqYvPP7J6n3g6eflxoqRsCmH92mmTH596SkcTQ55EWc4Hw1Hp0mvigfe-JIGIN83jbtZeBuIvmu9jbGFuH5ho.E0HQLvsBd1_zVuycCZEMTQ"
+				"encryptedKey": "eyJhbGciOiJQQkVTMi1IUzI1NitBMTI4S1ciLCJjdHkiOiJqd2sranNvbiIsImVuYyI6IkEyNTZHQ00iLCJwMmMiOjYwMDAwMCwicDJzIjoiaHVjOFRWUmNpanlYaHE4WDZFRVZMZyJ9.qjp6-UxpH8Rfb-n0CBPmGRGhn9aNvCmu9vIL_En3PwkiW3-7dKuOLQ.5Zf1Nqel5dAwHpv_.V4f03unmAAc7RhSIgCYrYIQIryOO4NZ0IutSuNWVdyHwX1wCRmsD4ZV8Y-_x6Oo8JgwF8e_iVl3WmGD63WVyuqnC3BY0NOrU8Xlui7W84QriBQegXlCvboAKK9OeZqPCe3iAcEZccKi8cmNzuT1O8sbycujApNSeicJ33WjJUguQeb-kzi_9IxL7hQXd8Gmmx0TCfQEKzYaf992cticLg77KqVDqbPh9nBywQ4J0_AarP2YOthJPlmvZytOQH24ljaIXQmyoc9GpH8rrxcYipcRayJo2PRrMWL7epdEULFoD_lDMHkwlf-Fp9JVFIS75t1cEAN-FhnsaBoriMYk.UecM1rOT5YYoAwjNczY6fw",
+				"claims": {
+					"minTLSCertDuration": "1m",
+					"maxTLSCertDuration": "8760h",
+					"defaultTLSCertDuration": "24h"
+				},
+				"options": {
+					"x509": {
+						"templateFile": "/home/step/templates/lab.tpl"
+					}
+				}
 			}
 		]
 	},
@@ -42,10 +58,5 @@
 		"minVersion": 1.2,
 		"maxVersion": 1.3,
 		"renegotiation": false
-	}
-	"insecureAddress": ":9001",
-	"crl": {
-  		"enabled": true,
-  		"idpURL": "http://ca:9001/1.0/crl"
 	}
 }
