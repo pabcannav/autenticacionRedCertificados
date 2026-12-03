@@ -1,0 +1,22 @@
+ldap {
+    server = "ldap"
+    port = 389
+
+    identity = "cn=admin,dc=empresa,dc=local"
+    password = "admin"
+
+    base_dn = "dc=empresa,dc=local"
+
+    user {
+        base_dn = "ou=usuarios,dc=empresa,dc=local"
+        filter = "(uid=%{%{Stripped-User-Name}:-%{User-Name}})"
+    }
+
+    group {
+        base_dn = "ou=grupos,dc=empresa,dc=local"
+
+        membership_filter = "(member=%{control:Ldap-UserDn})"
+
+        name_attribute = cn
+    }
+}

@@ -9,6 +9,8 @@ RUN apt-get update && apt-get install -y \
     openssl \
     ca-certificates \
     curl \
+    freeradius-ldap \
+    ldap-utils \
     && rm -rf /var/lib/apt/lists/*
 
 EXPOSE 1812/udp

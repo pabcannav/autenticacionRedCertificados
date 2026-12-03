@@ -1,0 +1,29 @@
+dn: ou=usuarios,dc=empresa,dc=local
+objectClass: organizationalUnit
+ou: usuarios
+
+dn: ou=grupos,dc=empresa,dc=local
+objectClass: organizationalUnit
+ou: grupos
+
+dn: uid=equipo-01,ou=usuarios,dc=empresa,dc=local
+objectClass: inetOrgPerson
+uid: equipo-01
+cn: equipo-01
+sn: equipo-01
+
+dn: uid=equipo-admin,ou=usuarios,dc=empresa,dc=local
+objectClass: inetOrgPerson
+uid: equipo-admin
+cn: equipo-admin
+sn: equipo-admin
+
+dn: cn=empleados,ou=grupos,dc=empresa,dc=local
+objectClass: groupOfNames
+cn: empleados
+member: uid=equipo-01,ou=usuarios,dc=empresa,dc=local
+
+dn: cn=admins,ou=grupos,dc=empresa,dc=local
+objectClass: groupOfNames
+cn: admins
+member: uid=equipo-admin,ou=usuarios,dc=empresa,dc=local
