@@ -37,6 +37,8 @@ services:
       - ./freeradius/config/clients.conf:/etc/freeradius/3.0/clients.conf:ro
       - ./freeradius/config/eap:/etc/freeradius/3.0/mods-enabled/eap:ro
       - ./freeradius/config/ldap:/etc/freeradius/3.0/mods-enabled/ldap:ro
+      - ./freeradius/config/default:/etc/freeradius/3.0/sites-enabled/default:ro
+      - ./freeradius/config/authorize:/etc/freeradius/3.0/mods-config/files/authorize:ro
 
     depends_on:
       - step-ca
