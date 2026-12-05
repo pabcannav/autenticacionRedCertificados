@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>T1 - Autenticación de red con EAP-TLS, LDAP, VLAN y MAB</title>
+<style>
+    :root{
+      --bg:#f4f7fb;--card:#fff;--text:#1f2937;--muted:#64748b;
+      --primary:#1d4ed8;--primary2:#0f172a;--border:#dbe2ea;
+      --ok:#166534;--okbg:#dcfce7;--warn:#92400e;--warnbg:#fef3c7;
+      --code:#0f172a;--codetxt:#e5e7eb;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--text);line-height:1.65}
+    .container{max-width:1180px;margin:auto;padding:30px 20px 60px}
+    header{background:linear-gradient(135deg,#0f172a,#1d4ed8);color:#fff;padding:42px 30px;border-radius:18px;margin-bottom:26px;box-shadow:0 12px 30px rgba(15,23,42,.14)}
+    header h1{margin:0 0 12px;font-size:2rem}
+    header p{margin:0;color:#dbeafe;max-width:940px}
+    nav,section{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:26px;margin-bottom:22px}
+    nav ul{columns:2;margin-bottom:0}
+    nav a{color:var(--primary);text-decoration:none}
+    nav a:hover{text-decoration:underline}
+    h2{margin-top:0;border-bottom:2px solid #e5e7eb;padding-bottom:10px;color:var(--primary2)}
+    h3{color:#1e3a8a;margin-top:26px}
+    pre{background:var(--code);color:var(--codetxt);padding:16px;border-radius:10px;overflow-x:auto;font-size:.92rem}
+    code{font-family:Consolas,Monaco,"Courier New",monospace}
+    table{width:100%;border-collapse:collapse;margin:18px 0}
+    th,td{border:1px solid var(--border);padding:10px 12px;text-align:left;vertical-align:top}
+    th{background:#f1f5f9}
+    .flow{white-space:pre-wrap;background:#f8fafc;border:1px dashed #94a3b8;border-radius:10px;padding:16px;font-family:Consolas,Monaco,monospace}
+    .note,.ok,.warn{padding:14px 16px;border-radius:10px;margin:16px 0}
+    .note{background:#dbeafe;border-left:4px solid var(--primary)}
+    .ok{background:var(--okbg);border-left:4px solid var(--ok);color:var(--ok)}
+    .warn{background:var(--warnbg);border-left:4px solid var(--warn);color:var(--warn)}
+    .step{border-left:5px solid var(--primary);padding-left:18px;margin:24px 0}
+    .step h3{margin-top:0}
+    footer{text-align:center;color:var(--muted);padding:22px}
+    @media(max-width:760px){nav ul{columns:1}header h1{font-size:1.5rem}section{padding:20px}}
+  </style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>T1 - Autenticación de red con certificados EAP-TLS</h1>
+<p>Proyecto T1 del escenario Ibertex Logística: control de acceso a red mediante certificados EAP-TLS, FreeRADIUS, step-ca, OpenLDAP, CRL, asignación dinámica de VLAN y simulación MAB.</p>
+</header>
+<nav>
+<h2>Índice</h2>
+<ul>
+<li><a href="#contexto">1. Contexto</a></li>
+<li><a href="#diseno">2. Diseño</a></li>
+<li><a href="#implementacion">3. Implementación</a></li>
+<li><a href="#pruebas">4. Pruebas</a></li>
+<li><a href="#resultados">5. Resultados</a></li>
+<li><a href="#conclusiones">6. Conclusiones</a></li>
+<li><a href="#limitaciones">7. Limitaciones</a></li>
+<li><a href="#profesor">8. Reproducción del laboratorio</a></li>
+</ul>
+</nav>
+<section id="contexto">
+<h2>1. Contexto</h2>
+<p>
+Este trabajo parte del escenario común de <strong>Ibertex Logística</strong>. La empresa ha sufrido
+un incidente de seguridad porque un atacante consiguió entrar en la red simplemente conectando
+un equipo a una toma de red que estaba libre. Es decir, el problema principal no estaba en Internet
+ni en un firewall, sino en el propio acceso físico a la red interna.
+</p>
+<p>
+En una red tradicional, si una toma de red está activa y no existe ningún mecanismo de control,
+cualquier equipo que se conecte puede obtener conectividad. Eso significa que una persona podría
+llevar su propio portátil, conectarlo con un cable Ethernet y empezar a comunicarse con otros
+equipos de la organización.
+</p>
+<p>
+La idea de este trabajo es evitar precisamente ese comportamiento. Antes de dar acceso a la red,
+el dispositivo debe demostrar quién es. Para hacerlo no utilizamos solamente un usuario y una
+contraseña, sino un <strong>certificado digital</strong>.
+</p>
+<p>
+El certificado funciona como una especie de documento de identidad del equipo. No basta con copiar
+un nombre de usuario: el dispositivo necesita poseer también su clave privada. De esta forma se
+dificulta mucho que un atacante pueda hacerse pasar por un equipo legítimo.
+</p>
+<div class="note">
+La pregunta que intenta responder este trabajo es muy sencilla:
+<strong>¿qué dispositivo puede entrar en la red y qué acceso debe recibir?</strong>
+</div>
+<h3>1.1 Punto de partida</h3>
+<p>
+En la práctica anterior, FreeRADIUS podía autenticar usuarios utilizando credenciales almacenadas
+en un fichero. Ese sistema funciona, pero tiene una limitación: una contraseña puede ser robada,
+compartida o reutilizada desde otro dispositivo.
+</p>
+<p>
+En este trabajo se cambia ese modelo. En lugar de confiar únicamente en algo que el usuario sabe
+(una contraseña), se exige algo que el dispositivo posee: un certificado emitido por la propia
+empresa.
+</p>
+<h3>1.2 Qué se ha conseguido</h3>
+<p>
+El proyecto se fue ampliando por etapas. Primero se consiguió que un equipo con certificado válido
+pudiera autenticarse mediante EAP-TLS. Después se añadieron controles para comprobar que un
+certificado revocado, caducado o inexistente no pudiera entrar.
+</p>
+<p>
+Una vez resuelta la autenticación, se añadió LDAP para distinguir distintos tipos de usuarios.
+Así, dos equipos pueden tener certificados válidos pero recibir permisos diferentes.
+</p>
+<p>
+Finalmente se añadió MAB para simular dispositivos como impresoras que no pueden utilizar
+certificados EAP-TLS.
+</p>
+<table>
+<tr><th>Nivel</th><th>Qué se ha implementado</th></tr>
+<tr>
+<td><strong>Mínimo</strong></td>
+<td>
+PKI propia con step-ca, FreeRADIUS con EAP-TLS y pruebas con certificado válido, revocado y
+caducado mediante eapol_test.
+</td>
+</tr>
+<tr>
+<td><strong>Ampliación</strong></td>
+<td>
+Usuarios y grupos en LDAP, asignación de VLAN según el grupo y simulación de una impresora sin
+certificado mediante MAB y radclient.
+</td>
+</tr>
+</table>
+</section>
+<section id="diseno">
+<h2>2. Diseño</h2>
+<p>
+Antes de configurar nada, se dividió el problema en varias piezas. Cada componente del laboratorio
+tiene una responsabilidad concreta. Esto hace que sea más sencillo entender qué ocurre cuando un
+cliente intenta acceder a la red.
+</p>
+<h3>2.1 Arquitectura general</h3>
+<div class="flow">
+                    +----------------+
+                    |    step-ca     |
+                    |      PKI       |
+                    | 172.30.0.10    |
+                    +-------+--------+
+                            |
+                            |
++-------------+      +------+-------+      +-------------+
+| eapol_test  | ---&gt; | FreeRADIUS   | ---&gt; |    LDAP     |
+| /radclient  |      | 172.30.0.20  |      |172.30.0.30  |
++-------------+      +--------------+      +-------------+
+</div>
+<p>
+La comunicación principal gira alrededor de FreeRADIUS. Los clientes envían peticiones de
+autenticación y FreeRADIUS decide si deben ser aceptadas o rechazadas.
+</p>
+<table>
+<tr><th>Componente</th><th>Explicación sencilla</th></tr>
+<tr>
+<td>step-ca</td>
+<td>
+Es la autoridad que crea y firma los certificados. Se puede entender como la entidad que confirma
+que un certificado pertenece realmente a un equipo autorizado.
+</td>
+</tr>
+<tr>
+<td>FreeRADIUS</td>
+<td>
+Es quien toma la decisión final. Comprueba el certificado, consulta LDAP y devuelve ACCEPT o REJECT.
+</td>
+</tr>
+<tr>
+<td>OpenLDAP</td>
+<td>
+Guarda información de usuarios y grupos. Nos permite saber si un usuario es empleado o administrador.
+</td>
+</tr>
+<tr>
+<td>eapol_test</td>
+<td>
+Simula un cliente 802.1X. Gracias a él podemos probar EAP-TLS sin tener un switch físico.
+</td>
+</tr>
+<tr>
+<td>radclient</td>
+<td>
+Permite enviar directamente peticiones RADIUS. Lo usamos para simular MAB.
+</td>
+</tr>
+</table>
+<h3>2.2 Autenticación y autorización no son lo mismo</h3>
+<p>
+Una de las ideas más importantes del proyecto es separar <strong>autenticación</strong> y
+<strong>autorización</strong>.
+</p>
+<p>
+La autenticación responde a la pregunta: <em>¿este dispositivo es realmente quien dice ser?</em>.
+Para responderla, FreeRADIUS valida el certificado.
+</p>
+<p>
+La autorización responde a otra pregunta: <em>si el dispositivo es válido, ¿qué permisos debe
+recibir?</em>. Para responderla se consulta LDAP.
+</p>
+<div class="flow">
+CERTIFICADO
+   |
+   | ¿es válido?
+   v
+AUTENTICACIÓN
+   |
+   | sí
+   v
+LDAP
+   |
+   | ¿a qué grupo pertenece?
+   v
+AUTORIZACIÓN
+   |
+   +--&gt; empleados --&gt; VLAN 10
+   |
+   +--&gt; admins -----&gt; VLAN 20
+</div>
+<h3>2.3 Por qué se utilizan varios clientes</h3>
+<p>
+No sería suficiente probar únicamente un certificado válido. Si solo se hiciera esa prueba,
+sabríamos que el sistema funciona cuando todo está correcto, pero no sabríamos si realmente
+bloquea situaciones incorrectas.
+</p>
+<p>Por eso se prepararon varios escenarios:</p>
+<table>
+<tr><th>Cliente</th><th>Qué representa</th></tr>
+<tr><td>equipo-01</td><td>Un equipo normal con certificado válido.</td></tr>
+<tr><td>equipo-admin</td><td>Otro equipo válido, pero con permisos distintos.</td></tr>
+<tr><td>equipo-revocado</td><td>Un certificado que antes era válido pero ha sido anulado.</td></tr>
+<tr><td>equipo-caducado</td><td>Un certificado cuya fecha de validez ya ha terminado.</td></tr>
+<tr><td>nocert</td><td>Un cliente que intenta entrar sin certificado.</td></tr>
+<tr><td>AA-BB-CC-DD-EE-FF</td><td>Una impresora simulada mediante MAB.</td></tr>
+</table>
+</section>
+<section id="implementacion">
+<h2>3. Implementación</h2>
+<h3>3.1 Creación de la PKI con step-ca</h3>
+<p>
+El primer paso importante fue crear nuestra propia infraestructura de certificados. Para ello se
+utilizó <strong>step-ca</strong>.
+</p>
+<p>
+Una PKI es el conjunto de componentes que permiten crear, firmar, validar y revocar certificados.
+En este caso la empresa ficticia actúa como su propia autoridad certificadora.
+</p>
+<p>
+Se creó una CA raíz y una CA intermedia. La CA raíz representa el nivel de confianza más alto,
+mientras que la CA intermedia es la que firma los certificados que usan realmente el servidor y
+los clientes.
+</p>
+<div class="flow">
+Root CA
+   |
+Intermediate CA
+   |
+   +-- radius.lab
+   +-- equipo-01
+   +-- equipo-admin
+   +-- equipo-revocado
+   +-- equipo-caducado
+</div>
+<p>
+El certificado <code>radius.lab</code> pertenece al servidor FreeRADIUS. Los demás pertenecen a
+los clientes que se utilizan durante las pruebas.
+</p>
+<h3>3.2 Configuración del servidor FreeRADIUS</h3>
+<p>
+Una vez creada la PKI, FreeRADIUS se configuró para utilizar EAP-TLS. Esto significa que la
+autenticación se realiza mediante un intercambio TLS en el que tanto el servidor como el cliente
+pueden utilizar certificados.
+</p>
+<p>
+Dentro de la configuración se indicaron:
+</p>
+<ul>
+<li>la clave privada del servidor RADIUS;</li>
+<li>el certificado del servidor;</li>
+<li>la cadena de certificados;</li>
+<li>la CA de confianza;</li>
+<li>el directorio donde se encuentra la CRL;</li>
+<li>la versión mínima de TLS;</li>
+<li>la obligación de comprobar certificados revocados.</li>
+</ul>
+<pre><code>check_crl = yes
+tls_min_version = "1.2"</code></pre>
+<p>
+Con esta configuración, FreeRADIUS ya no acepta una petición únicamente porque conozca un usuario.
+El cliente tiene que completar correctamente el intercambio EAP-TLS.
+</p>
+<h3>3.3 Qué ocurre durante EAP-TLS</h3>
+<p>
+El proceso puede resumirse de forma sencilla:
+</p>
+<ol>
+<li>El cliente inicia la autenticación y envía su identidad.</li>
+<li>FreeRADIUS responde iniciando EAP-TLS.</li>
+<li>El servidor presenta su certificado <code>radius.lab</code>.</li>
+<li>El cliente comprueba que ese certificado ha sido firmado por una CA de confianza.</li>
+<li>FreeRADIUS solicita el certificado del cliente.</li>
+<li>El cliente presenta su certificado.</li>
+<li>El cliente demuestra que posee la clave privada asociada.</li>
+<li>FreeRADIUS comprueba la firma, las fechas y la CRL.</li>
+<li>Si todo es correcto, la autenticación termina con éxito.</li>
+</ol>
+<p>
+La clave privada nunca se envía por la red. Lo que se envían son pruebas criptográficas que
+demuestran que el cliente realmente posee esa clave.
+</p>
+<h3>3.4 Prueba con un certificado válido</h3>
+<p>
+El primer cliente utilizado fue <code>equipo-01</code>. Se generó su certificado con step-ca y
+se configuró un fichero <code>eap-tls.conf</code> con la CA, el certificado del cliente y su
+clave privada.
+</p>
+<p>
+Al ejecutar <code>eapol_test</code>, el handshake TLS se completa correctamente y FreeRADIUS
+devuelve <code>Access-Accept</code>.
+</p>
+<p>
+Esta prueba demuestra que un equipo autorizado por la PKI puede entrar en la red.
+</p>
+<h3>3.5 Prueba de revocación</h3>
+<p>
+Después se creó <code>equipo-revocado</code>. Este certificado se emitió correctamente, por lo
+que inicialmente era válido.
+</p>
+<p>
+Posteriormente se revocó con step-ca. Revocar significa decir: “este certificado ya no debe
+considerarse válido aunque todavía no haya llegado su fecha de caducidad”.
+</p>
+<p>
+Esto es importante en una empresa real. Por ejemplo, si un portátil se pierde o es robado, no
+tendría sentido esperar meses hasta que su certificado caducara. Se revoca inmediatamente.
+</p>
+<h3>3.6 Incorporación de la CRL</h3>
+<p>
+Para que FreeRADIUS conozca los certificados revocados necesita consultar una lista de revocación,
+conocida como <strong>CRL</strong>.
+</p>
+<p>
+Se creó el script <code>refresh-crl.sh</code>, que automatiza el proceso de descargar la CRL,
+convertirla al formato adecuado, hacer <code>openssl rehash</code> y reiniciar FreeRADIUS.
+</p>
+<p>
+Después de actualizar la CRL, <code>equipo-revocado</code> deja de poder autenticarse.
+</p>
+<div class="note">
+Esto demuestra que un certificado puede tener una firma válida y una fecha correcta y, aun así,
+ser rechazado porque ha sido revocado.
+</div>
+<h3>3.7 Certificado caducado</h3>
+<p>
+También se creó un certificado con una duración muy corta para <code>equipo-caducado</code>.
+La idea era comprobar que FreeRADIUS validaba las fechas del certificado y no únicamente la firma.
+</p>
+<p>
+Una vez superada la fecha <code>Not After</code>, la autenticación deja de ser válida y el acceso
+se rechaza.
+</p>
+<h3>3.8 Cliente sin certificado</h3>
+<p>
+El último caso negativo consiste en intentar realizar EAP-TLS sin presentar certificado de cliente.
+Como EAP-TLS está basado precisamente en certificados, la autenticación no puede completarse y
+FreeRADIUS rechaza la petición.
+</p>
+<h3>3.9 Incorporación de LDAP</h3>
+<p>
+Hasta este punto FreeRADIUS ya podía saber si un certificado era válido o no. Sin embargo, todavía
+faltaba decidir qué permisos debía recibir cada usuario.
+</p>
+<p>
+Para resolverlo se añadió OpenLDAP.
+</p>
+<p>
+Se crearon dos unidades organizativas:
+</p>
+<div class="flow">
+dc=empresa,dc=local
+|
++-- ou=usuarios
+|   |
+|   +-- uid=equipo-01
+|   +-- uid=equipo-admin
+|
++-- ou=grupos
+    |
+    +-- cn=empleados
+    +-- cn=admins
+</div>
+<p>
+El usuario <code>equipo-01</code> pertenece al grupo <code>empleados</code> y
+<code>equipo-admin</code> pertenece a <code>admins</code>.
+</p>
+<p>
+Para integrar LDAP se realizaron varias modificaciones:
+</p>
+<ul>
+<li>se añadió el contenedor LDAP en Docker Compose;</li>
+<li>se creó el fichero <code>ldap/init.ldif</code>;</li>
+<li>se añadieron los usuarios;</li>
+<li>se añadieron los grupos;</li>
+<li>se configuró FreeRADIUS para conectarse a LDAP;</li>
+<li>se probó la búsqueda de usuarios y grupos desde el contenedor RADIUS;</li>
+<li>se modificó la sección <code>authorize</code> de FreeRADIUS.</li>
+</ul>
+<h3>3.10 Por qué hubo que modificar authorize</h3>
+<p>
+En la configuración inicial de FreeRADIUS, el procesamiento de EAP podía terminar antes de que
+se ejecutara la consulta LDAP.
+</p>
+<p>
+Para poder utilizar el grupo LDAP durante la autenticación fue necesario llamar al módulo LDAP
+antes de ese retorno. De esta manera, FreeRADIUS puede usar la identidad EAP para buscar al usuario
+en LDAP y conocer su grupo.
+</p>
+<h3>3.11 Asignación dinámica de VLAN</h3>
+<p>
+Una vez que LDAP funcionaba, se añadió la política de VLAN.
+</p>
+<table>
+<tr><th>Usuario</th><th>Grupo LDAP</th><th>VLAN</th></tr>
+<tr><td>equipo-01</td><td>empleados</td><td>10</td></tr>
+<tr><td>equipo-admin</td><td>admins</td><td>20</td></tr>
+</table>
+<p>
+La idea es sencilla: los dos usuarios tienen certificados válidos, por lo que ambos pueden
+autenticarse. Sin embargo, no tienen por qué recibir el mismo acceso.
+</p>
+<p>
+FreeRADIUS devuelve tres atributos:
+</p>
+<ul>
+<li><code>Tunnel-Type = VLAN</code>;</li>
+<li><code>Tunnel-Medium-Type = IEEE-802</code>;</li>
+<li><code>Tunnel-Private-Group-Id</code> con el número de VLAN.</li>
+</ul>
+<p>
+En una red real, un switch recibiría esos atributos y colocaría el puerto en la VLAN correspondiente.
+Como aquí no se utiliza un switch físico, la comprobación se realiza observando esos valores en
+la respuesta RADIUS.
+</p>
+<h3>3.12 Cómo se comprobó la VLAN</h3>
+<p>
+Con <code>equipo-01</code> se recibió VLAN 10. En la salida de <code>eapol_test</code> el valor
+aparece como <code>3130</code>, que es la representación hexadecimal del texto ASCII “10”.
+</p>
+<p>
+Con <code>equipo-admin</code> aparece <code>3230</code>, que corresponde al texto “20”.
+</p>
+<h3>3.13 Incorporación de MAB</h3>
+<p>
+La última parte de la ampliación consiste en simular una impresora sin certificado.
+</p>
+<p>
+En una empresa real hay dispositivos que no pueden ejecutar EAP-TLS. Una impresora, una cámara IP
+o un dispositivo IoT pueden no tener soporte para certificados de cliente.
+</p>
+<p>
+Para esos casos puede utilizarse <strong>MAB</strong>. El dispositivo se identifica mediante su
+dirección MAC.
+</p>
+<p>
+Se añadió como impresora autorizada:
+</p>
+<pre><code>AA-BB-CC-DD-EE-FF</code></pre>
+<p>
+Se configuró FreeRADIUS para aceptar esa MAC y devolver VLAN 30.
+</p>
+<p>
+Para hacerlo se utilizó el fichero del módulo <code>files</code>:
+<code>mods-config/files/authorize</code>.
+</p>
+<p>
+Durante esta parte apareció un problema de permisos: FreeRADIUS podía ver el fichero
+<code>authorize</code>, pero no tenía permisos para leerlo. El contenedor entraba en reinicio
+continuo.
+</p>
+<p>
+El error se identificó en los logs y se corrigieron los permisos del fichero. Después de recrear
+el contenedor, FreeRADIUS volvió a arrancar correctamente.
+</p>
+<h3>3.14 Prueba negativa de MAB</h3>
+<p>
+Además de probar la impresora autorizada, se utilizó otra MAC:
+</p>
+<pre><code>11-22-33-44-55-66</code></pre>
+<p>
+Como esa dirección no está registrada, FreeRADIUS devuelve <code>Access-Reject</code>.
+</p>
+<p>
+Esta prueba es importante porque demuestra que MAB no significa “aceptar cualquier dispositivo
+sin certificado”, sino aceptar únicamente las MAC que estén autorizadas.
+</p>
+<h3>3.15 Scripts y automatización</h3>
+<p>
+Durante el desarrollo se observó que había tareas que se repetían constantemente: renovar
+certificados, copiar certificados al directorio de FreeRADIUS, actualizar la CRL y ejecutar las
+mismas pruebas.
+</p>
+<p>
+Para reducir errores manuales se crearon varios scripts:
+</p>
+<table>
+<tr><th>Script</th><th>Función</th></tr>
+<tr><td>refresh-crl.sh</td><td>Actualiza la CRL y reinicia FreeRADIUS.</td></tr>
+<tr><td>renew-radius-and-valid.sh</td><td>Renueva el servidor RADIUS y equipo-01.</td></tr>
+<tr><td>renew-admin-cert.sh</td><td>Renueva equipo-admin.</td></tr>
+<tr><td>test-all.sh</td><td>Ejecuta varias pruebas EAP-TLS.</td></tr>
+<tr><td>demo.sh</td><td>Prepara el entorno y ejecuta la demostración completa para el profesor.</td></tr>
+</table>
+<p>
+El script <code>demo.sh</code> también detecta la ruta donde se ha clonado el repositorio y
+actualiza las rutas de los ficheros <code>eap-tls.conf</code>. Así el profesor no necesita tener
+el proyecto en la misma ruta que se utilizó durante el desarrollo.
+</p>
+</section>
+<section id="pruebas">
+<h2>4. Pruebas</h2>
+<p>
+Una parte importante del trabajo consiste en demostrar con resultados reales que cada función
+se comporta como se espera. Por eso se han realizado tanto pruebas positivas como negativas.
+</p>
+<h3>4.1 Qué se quiere demostrar</h3>
+<p>
+No basta con comprobar que un cliente válido entra. También hay que demostrar que un cliente que
+no cumple las condiciones es rechazado.
+</p>
+<table>
+<tr><th>Prueba</th><th>Qué demuestra</th><th>Resultado esperado</th></tr>
+<tr>
+<td>Certificado válido</td>
+<td>La PKI y EAP-TLS funcionan correctamente.</td>
+<td>Access-Accept</td>
+</tr>
+<tr>
+<td>Certificado revocado</td>
+<td>FreeRADIUS consulta la CRL.</td>
+<td>Access-Reject</td>
+</tr>
+<tr>
+<td>Certificado caducado</td>
+<td>FreeRADIUS comprueba las fechas del certificado.</td>
+<td>Access-Reject</td>
+</tr>
+<tr>
+<td>Sin certificado</td>
+<td>EAP-TLS exige certificado de cliente.</td>
+<td>Access-Reject</td>
+</tr>
+<tr>
+<td>equipo-01</td>
+<td>LDAP reconoce empleados y devuelve su VLAN.</td>
+<td>VLAN 10</td>
+</tr>
+<tr>
+<td>equipo-admin</td>
+<td>LDAP reconoce admins y devuelve otra VLAN.</td>
+<td>VLAN 20</td>
+</tr>
+<tr>
+<td>Impresora MAB</td>
+<td>Una MAC autorizada puede entrar sin certificado.</td>
+<td>VLAN 30</td>
+</tr>
+<tr>
+<td>MAC desconocida</td>
+<td>MAB no acepta cualquier dirección MAC.</td>
+<td>Access-Reject</td>
+</tr>
+</table>
+<h3>4.2 Cliente válido</h3>
+<pre><code>eapol_test \
+-c clients/valid/eap-tls.conf \
+-a 127.0.0.1 \
+-p 1812 \
+-s T1_RADIUS_SECRET</code></pre>
+<p>
+En la salida se debe observar el final correcto del handshake TLS, la respuesta
+<code>Access-Accept</code>, el mensaje <code>EAP Success</code> y finalmente <code>SUCCESS</code>.
+</p>
+<h3>4.3 Cliente administrador</h3>
+<pre><code>eapol_test \
+-c clients/admin/eap-tls.conf \
+-a 127.0.0.1 \
+-p 1812 \
+-s T1_RADIUS_SECRET</code></pre>
+<p>
+La autenticación también debe terminar correctamente, pero el atributo de VLAN debe ser distinto.
+Esto demuestra que LDAP interviene en la autorización.
+</p>
+<h3>4.4 MAB autorizada</h3>
+<pre><code>echo 'User-Name = "AA-BB-CC-DD-EE-FF", User-Password = "AA-BB-CC-DD-EE-FF", Calling-Station-Id = "AA-BB-CC-DD-EE-FF"' | \
+radclient -x 127.0.0.1:1812 auth T1_RADIUS_SECRET</code></pre>
+<p>
+La respuesta debe ser <code>Access-Accept</code> y debe incluir VLAN 30.
+</p>
+<h3>4.5 MAB no autorizada</h3>
+<pre><code>echo 'User-Name = "11-22-33-44-55-66", User-Password = "11-22-33-44-55-66", Calling-Station-Id = "11-22-33-44-55-66"' | \
+radclient -x 127.0.0.1:1812 auth T1_RADIUS_SECRET</code></pre>
+<p>
+El resultado debe ser <code>Access-Reject</code>.
+</p>
+<h3>4.6 Pruebas automáticas</h3>
+<p>
+Para no depender de ejecutar manualmente todos los comandos se creó <code>demo.sh</code>.
+Este script levanta el laboratorio, comprueba los servicios y ejecuta todas las pruebas principales.
+</p>
+<p>
+Esto mejora la reproducibilidad: cualquier persona que clone el repositorio puede ejecutar el
+mismo conjunto de pruebas y obtener una salida equivalente.
+</p>
+</section>
+<section id="resultados">
+<h2>5. Resultados</h2>
+<p>
+Los resultados obtenidos muestran que el comportamiento del laboratorio coincide con lo diseñado.
+</p>
+<table>
+<tr><th>Identidad</th><th>Método</th><th>Condición</th><th>Resultado</th><th>VLAN</th></tr>
+<tr><td>equipo-01</td><td>EAP-TLS</td><td>empleados</td><td>Access-Accept</td><td>10</td></tr>
+<tr><td>equipo-admin</td><td>EAP-TLS</td><td>admins</td><td>Access-Accept</td><td>20</td></tr>
+<tr><td>equipo-revocado</td><td>EAP-TLS</td><td>certificado revocado</td><td>Access-Reject</td><td>-</td></tr>
+<tr><td>equipo-caducado</td><td>EAP-TLS</td><td>certificado caducado</td><td>Access-Reject</td><td>-</td></tr>
+<tr><td>nocert</td><td>EAP-TLS</td><td>sin certificado</td><td>Access-Reject</td><td>-</td></tr>
+<tr><td>AA-BB-CC-DD-EE-FF</td><td>MAB</td><td>MAC autorizada</td><td>Access-Accept</td><td>30</td></tr>
+<tr><td>11-22-33-44-55-66</td><td>MAB</td><td>MAC desconocida</td><td>Access-Reject</td><td>-</td></tr>
+</table>
+<h3>5.1 Qué significan estos resultados</h3>
+<p>
+El caso de <code>equipo-01</code> demuestra que un cliente con certificado válido puede completar
+EAP-TLS correctamente.
+</p>
+<p>
+El caso de <code>equipo-admin</code> demuestra algo adicional: tener un certificado válido no
+significa recibir siempre los mismos permisos. LDAP permite asignar un nivel de acceso distinto.
+</p>
+<p>
+El certificado revocado demuestra que la CRL está siendo utilizada. Si la CRL no funcionara,
+ese certificado seguiría entrando porque su firma y sus fechas todavía podrían ser correctas.
+</p>
+<p>
+El certificado caducado demuestra que FreeRADIUS comprueba también el periodo de validez.
+</p>
+<p>
+El cliente sin certificado demuestra que EAP-TLS realmente exige una identidad criptográfica.
+</p>
+<p>
+La prueba MAB positiva demuestra que es posible dar acceso controlado a un dispositivo que no
+soporta certificados. La prueba negativa demuestra que ese mecanismo está restringido a MAC
+previamente autorizadas.
+</p>
+<div class="ok">
+En conjunto, las pruebas muestran que el sistema no solo permite accesos válidos, sino que también
+rechaza correctamente diferentes situaciones no autorizadas.
+</div>
+</section>
+<section id="conclusiones">
+<h2>6. Conclusiones</h2>
+<p>
+El objetivo inicial era evitar que un atacante pudiera acceder a la red de Ibertex simplemente
+conectándose a una toma libre. Con la solución implementada, la conexión física ya no es suficiente.
+</p>
+<p>
+Ahora el dispositivo debe presentar un certificado válido emitido por la PKI de la organización.
+Además, FreeRADIUS comprueba que ese certificado no haya caducado y que no haya sido revocado.
+</p>
+<p>
+La incorporación de LDAP mejora todavía más el control. La autenticación responde a si el equipo
+es válido, mientras que LDAP permite decidir qué nivel de acceso debe tener.
+</p>
+<p>
+Esto se demuestra con dos usuarios válidos que reciben VLAN diferentes: empleados en VLAN 10 y
+administradores en VLAN 20.
+</p>
+<p>
+MAB permite cubrir otro caso realista: dispositivos como impresoras que no tienen soporte para
+EAP-TLS. Aun así, el acceso sigue estando controlado mediante una lista de MAC autorizadas.
+</p>
+<p>
+Finalmente, Docker Compose y los scripts creados hacen que el laboratorio sea reproducible. Esto
+es importante porque permite que otra persona pueda levantar el entorno y repetir las pruebas sin
+tener que conocer todos los pasos realizados durante el desarrollo.
+</p>
+</section>
+<section id="limitaciones">
+<h2>7. Limitaciones</h2>
+<p>
+El laboratorio reproduce correctamente la lógica de autenticación y autorización, pero no pretende
+ser una infraestructura de producción completa.
+</p>
+<h3>7.1 No hay switch físico</h3>
+<p>
+En una red real, el switch sería quien recibiría la conexión 802.1X, hablaría con FreeRADIUS y
+aplicaría la VLAN en el puerto. En este laboratorio <code>eapol_test</code> simula esa parte.
+</p>
+<p>
+Por ese motivo la VLAN no se aplica físicamente. Se comprueba observando los atributos que
+FreeRADIUS devuelve.
+</p>
+<h3>7.2 MAB se simula con radclient</h3>
+<p>
+En producción sería el switch quien enviaría la MAC del dispositivo a FreeRADIUS. Aquí se usa
+<code>radclient</code> para reproducir esa petición.
+</p>
+<h3>7.3 LDAP no utiliza TLS</h3>
+<p>
+LDAP se comunica en claro dentro de la red Docker del laboratorio. Al tratarse de una red aislada
+es suficiente para la práctica, pero en producción sería recomendable utilizar LDAPS o StartTLS.
+</p>
+<h3>7.4 Credenciales de laboratorio</h3>
+<p>
+Las contraseñas y secretos utilizados son de prueba y están pensados únicamente para un entorno
+académico.
+</p>
+<h3>7.5 Certificados de corta duración</h3>
+<p>
+Los certificados se generaron con duraciones reducidas para facilitar las pruebas. Esto obliga a
+renovarlos con frecuencia, por lo que se crearon scripts específicos.
+</p>
+<h3>7.6 MAB es menos seguro que EAP-TLS</h3>
+<p>
+Una dirección MAC puede falsificarse mucho más fácilmente que un certificado con clave privada.
+Por eso MAB se utiliza únicamente como mecanismo alternativo para dispositivos que no pueden usar
+802.1X con certificados.
+</p>
+<h3>7.7 Posibles mejoras futuras</h3>
+<ul>
+<li>utilizar un switch físico o virtual compatible con 802.1X;</li>
+<li>proteger LDAP mediante TLS;</li>
+<li>añadir más grupos y VLAN;</li>
+<li>registrar estadísticas de autenticación;</li>
+<li>integrar accounting de RADIUS;</li>
+<li>comparar EAP-TTLS/PAP con EAP-TLS mediante Wireshark;</li>
+<li>añadir una política de acceso más compleja basada en múltiples atributos.</li>
+</ul>
+</section>
+<section id="profesor">
+<h2>8. Reproducción del laboratorio</h2>
+<p>
+El repositorio está preparado para que el profesor pueda comprobar el funcionamiento sin tener
+que repetir manualmente todo el proceso de implementación.
+</p>
+<div class="step">
+<h3>PASO 1. Descargar el repositorio</h3>
+<pre><code>git clone -b alberto https://github.com/pabcannav/autenticacionRedCertificados.git
+
+cd autenticacionRedCertificados/T1-EAP-TLS</code></pre>
+</div>
+<div class="step">
+<h3>PASO 2. Instalar dependencias</h3>
+<pre><code>sudo apt update
+
+sudo apt install -y \
+git \
+docker.io \
+docker-compose-plugin \
+freeradius-utils \
+eapoltest \
+openssl \
+curl \
+ldap-utils</code></pre>
+<p>Arrancar Docker:</p>
+<pre><code>sudo systemctl enable --now docker</code></pre>
+</div>
+<div class="step">
+<h3>PASO 3. Ejecutar la demostración</h3>
+<pre><code>chmod +x scripts/demo.sh
+
+sudo ./scripts/demo.sh</code></pre>
+<p>
+El script detecta automáticamente el directorio donde se ha clonado el proyecto, adapta las rutas
+de los certificados, levanta los contenedores y ejecuta las pruebas.
+</p>
+<p>Entre otras cosas comprueba:</p>
+<ul>
+<li>que step-ca está funcionando;</li>
+<li>que FreeRADIUS arranca correctamente;</li>
+<li>que LDAP contiene los usuarios y grupos;</li>
+<li>que equipo-01 recibe VLAN 10;</li>
+<li>que equipo-admin recibe VLAN 20;</li>
+<li>que revocado, caducado y nocert son rechazados;</li>
+<li>que la impresora MAB recibe VLAN 30;</li>
+<li>que una MAC desconocida es rechazada.</li>
+</ul>
+</div>
+</section>
+<footer>T1 · Autenticación de red con certificados EAP-TLS · Ibertex Logística</footer>
+</div>
+</body>
+</html>
