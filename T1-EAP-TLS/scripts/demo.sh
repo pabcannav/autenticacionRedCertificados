@@ -214,6 +214,20 @@ if [ -f "clients/nocert/eap-tls.conf" ]; then
 
 fi
 
+if [ -f "clients/ttls/eap-ttls.conf" ]; then
+
+    sed -i -E \
+        -e "s#^[[:space:]]*ca_cert=.*#    ca_cert=\"$PROJECT_DIR/pki/certs/root_ca.crt\"#" \
+        clients/ttls/eap-ttls.conf
+
+    echo "[OK] clients/ttls/eap-ttls.conf"
+
+else
+
+    fail "No existe clients/ttls/eap-ttls.conf"
+
+fi
+
 title "3. LEVANTANDO LA INFRAESTRUCTURA"
 
 docker compose up -d --build
@@ -259,7 +273,27 @@ else
 
 fi
 
-title "5. COMPROBACION DE LDAP"
+title "5. COMPROBACION DE EAP-TTLS/PAP"
+
+if grep -q "ttls {" freeradius/config/eap; then
+    ok "EAP-TTLS habilitado en FreeRADIUS"
+else
+    fail "EAP-TTLS no esta configurado en freeradius/config/eap"
+fi
+
+if grep -A10 "ttls {" freeradius/config/eap | grep -q "default_eap_type = pap"; then
+    ok "PAP configurado como metodo interno de EAP-TTLS"
+else
+    fail "PAP no aparece configurado como metodo interno de EAP-TTLS"
+fi
+
+if grep -q "prueba-ttls" freeradius/config/authorize; then
+    ok "Usuario prueba-ttls encontrado en authorize"
+else
+    fail "No se ha encontrado el usuario prueba-ttls en freeradius/config/authorize"
+fi
+
+title "6. COMPROBACION DE LDAP"
 
 ldap_out="$TMP_DIR/ldap.log"
 
@@ -299,7 +333,7 @@ else
 
 fi
 
-title "6. RENOVACION DE CERTIFICADOS ACTIVOS"
+title "7. RENOVACION DE CERTIFICADOS ACTIVOS"
 
 chmod +x scripts/*.sh 2>/dev/null || true
 
@@ -316,7 +350,7 @@ fi
 
 ok "Certificados de radius.lab, equipo-01 y equipo-admin renovados"
 
-title "7. EAP-TLS - EQUIPO-01 / EMPLEADOS / VLAN 10"
+title "8. EAP-TLS - EQUIPO-01 / EMPLEADOS / VLAN 10"
 
 run_eap_test \
     "equipo-01" \
@@ -324,7 +358,7 @@ run_eap_test \
     "ACCEPT" \
     "3130"
 
-title "8. EAP-TLS - EQUIPO-ADMIN / ADMINS / VLAN 20"
+title "9. EAP-TLS - EQUIPO-ADMIN / ADMINS / VLAN 20"
 
 run_eap_test \
     "equipo-admin" \
@@ -332,7 +366,14 @@ run_eap_test \
     "ACCEPT" \
     "3230"
 
-title "9. PRUEBAS NEGATIVAS DE EAP-TLS"
+title "10. EXCELENCIA - EAP-TTLS/PAP"
+
+run_eap_test \
+    "eap-ttls-pap" \
+    "clients/ttls/eap-ttls.conf" \
+    "ACCEPT"
+
+title "11. PRUEBAS NEGATIVAS DE EAP-TLS"
 
 run_eap_test \
     "certificado-revocado" \
@@ -349,7 +390,7 @@ run_eap_test \
     "clients/nocert/eap-tls.conf" \
     "REJECT"
 
-title "10. MAB - IMPRESORA AUTORIZADA / VLAN 30"
+title "12. MAB - IMPRESORA AUTORIZADA / VLAN 30"
 
 run_mab_test \
     "impresora-autorizada" \
@@ -357,12 +398,26 @@ run_mab_test \
     "ACCEPT" \
     "30"
 
-title "11. MAB - MAC NO AUTORIZADA"
+title "13. MAB - MAC NO AUTORIZADA"
 
 run_mab_test \
     "mac-desconocida" \
     "11-22-33-44-55-66" \
     "REJECT"
+
+title "14. EXCELENCIA - CAPTURAS WIRESHARK"
+
+if [ -f "capturas/excelencia/eap-ttls-pap.pcapng" ]; then
+    ok "Captura EAP-TTLS/PAP encontrada"
+else
+    fail "Falta capturas/excelencia/eap-ttls-pap.pcapng"
+fi
+
+if [ -f "capturas/excelencia/eap-tls.pcapng" ]; then
+    ok "Captura EAP-TLS encontrada"
+else
+    fail "Falta capturas/excelencia/eap-tls.pcapng"
+fi
 
 title "RESULTADO FINAL"
 
@@ -378,13 +433,15 @@ if [ "$FAIL" -eq 0 ]; then
     echo "============================================================"
     echo
 
-    echo " equipo-01    -> EAP-TLS -> empleados -> VLAN 10 -> ACCEPT"
-    echo " equipo-admin -> EAP-TLS -> admins    -> VLAN 20 -> ACCEPT"
-    echo " revocado     -> EAP-TLS                         -> REJECT"
-    echo " caducado     -> EAP-TLS                         -> REJECT"
-    echo " sin cert.    -> EAP-TLS                         -> REJECT"
-    echo " impresora    -> MAB      -> VLAN 30             -> ACCEPT"
-    echo " MAC desconocida                                  -> REJECT"
+    echo " equipo-01       -> EAP-TLS      -> empleados -> VLAN 10 -> ACCEPT"
+    echo " equipo-admin    -> EAP-TLS      -> admins    -> VLAN 20 -> ACCEPT"
+    echo " prueba-ttls     -> EAP-TTLS/PAP                     -> ACCEPT"
+    echo " revocado        -> EAP-TLS                          -> REJECT"
+    echo " caducado        -> EAP-TLS                          -> REJECT"
+    echo " sin cert.       -> EAP-TLS                          -> REJECT"
+    echo " impresora       -> MAB          -> VLAN 30          -> ACCEPT"
+    echo " MAC desconocida                                      -> REJECT"
+    echo " capturas Wireshark EAP-TTLS/PAP y EAP-TLS          -> OK"
 
     exit 0
 

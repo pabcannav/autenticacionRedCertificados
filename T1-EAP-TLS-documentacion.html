@@ -44,20 +44,11 @@
 <div class="container">
 <header>
 <h1>T1 - Autenticación de red con certificados EAP-TLS</h1>
-<p>Proyecto T1 del escenario Ibertex Logística: control de acceso a red mediante certificados EAP-TLS, FreeRADIUS, step-ca, OpenLDAP, CRL, asignación dinámica de VLAN y simulación MAB.</p>
+<p>Proyecto T1 del escenario Ibertex Logística: control de acceso a red mediante certificados EAP-TLS, FreeRADIUS, step-ca, OpenLDAP, CRL, VLAN dinámica, MAB y comparación de EAP-TLS frente a EAP-TTLS/PAP mediante Wireshark.</p>
 </header>
 <nav>
 <h2>Índice</h2>
-<ul>
-<li><a href="#contexto">1. Contexto</a></li>
-<li><a href="#diseno">2. Diseño</a></li>
-<li><a href="#implementacion">3. Implementación</a></li>
-<li><a href="#pruebas">4. Pruebas</a></li>
-<li><a href="#resultados">5. Resultados</a></li>
-<li><a href="#conclusiones">6. Conclusiones</a></li>
-<li><a href="#limitaciones">7. Limitaciones</a></li>
-<li><a href="#profesor">8. Reproducción del laboratorio</a></li>
-</ul>
+<ul><li><a href="#contexto">1. Contexto</a></li><li><a href="#diseno">2. Diseño</a></li><li><a href="#implementacion">3. Implementación</a></li><li><a href="#pruebas">4. Pruebas</a></li><li><a href="#resultados">5. Resultados</a></li><li><a href="#excelencia">6. Excelencia: EAP-TTLS/PAP vs EAP-TLS</a></li><li><a href="#conclusiones">7. Conclusiones</a></li><li><a href="#limitaciones">8. Limitaciones</a></li><li><a href="#profesor">9. Reproducción del laboratorio</a></li></ul>
 </nav>
 <section id="contexto">
 <h2>1. Contexto</h2>
@@ -128,7 +119,7 @@ Usuarios y grupos en LDAP, asignación de VLAN según el grupo y simulación de 
 certificado mediante MAB y radclient.
 </td>
 </tr>
-</table>
+<tr><td><strong>Excelencia</strong></td><td>Comparación entre EAP-TTLS/PAP y EAP-TLS mediante capturas de Wireshark, analizando las diferencias entre autenticación con usuario/contraseña y autenticación mediante certificados.</td></tr></table>
 </section>
 <section id="diseno">
 <h2>2. Diseño</h2>
@@ -512,13 +503,20 @@ Para reducir errores manuales se crearon varios scripts:
 <tr><td>renew-radius-and-valid.sh</td><td>Renueva el servidor RADIUS y equipo-01.</td></tr>
 <tr><td>renew-admin-cert.sh</td><td>Renueva equipo-admin.</td></tr>
 <tr><td>test-all.sh</td><td>Ejecuta varias pruebas EAP-TLS.</td></tr>
-<tr><td>demo.sh</td><td>Prepara el entorno y ejecuta la demostración completa para el profesor.</td></tr>
+<tr><td>demo.sh</td><td>Prepara el entorno y ejecuta la demostración completa para el profesor, incluyendo las pruebas EAP-TLS, LDAP/VLAN, MAB y la comprobación de EAP-TTLS/PAP.</td></tr>
 </table>
-<p>
-El script <code>demo.sh</code> también detecta la ruta donde se ha clonado el repositorio y
-actualiza las rutas de los ficheros <code>eap-tls.conf</code>. Así el profesor no necesita tener
-el proyecto en la misma ruta que se utilizó durante el desarrollo.
-</p>
+<p>El script <code>demo.sh</code> también detecta la ruta donde se ha clonado el repositorio y actualiza las rutas de los ficheros de cliente. Esto incluye tanto los ficheros <code>eap-tls.conf</code> como <code>clients/ttls/eap-ttls.conf</code>, por lo que el profesor no necesita tener el proyecto en la misma ruta utilizada durante el desarrollo.</p><div class="note">
+<strong>Comprobaciones nuevas incluidas para la parte de Excelencia:</strong>
+<ul>
+<li>verifica que exista <code>clients/ttls/eap-ttls.conf</code>;</li>
+<li>adapta automáticamente la ruta de la CA usada por el cliente EAP-TTLS/PAP;</li>
+<li>comprueba que FreeRADIUS tenga EAP-TTLS habilitado;</li>
+<li>comprueba que PAP esté configurado como método interno;</li>
+<li>comprueba que exista el usuario <code>prueba-ttls</code>;</li>
+<li>ejecuta una autenticación EAP-TTLS/PAP y exige <code>Access-Accept</code>;</li>
+<li>comprueba que sigan existiendo las capturas <code>eap-ttls-pap.pcapng</code> y <code>eap-tls.pcapng</code>.</li>
+</ul>
+</div>
 </section>
 <section id="pruebas">
 <h2>4. Pruebas</h2>
@@ -607,14 +605,8 @@ radclient -x 127.0.0.1:1812 auth T1_RADIUS_SECRET</code></pre>
 El resultado debe ser <code>Access-Reject</code>.
 </p>
 <h3>4.6 Pruebas automáticas</h3>
-<p>
-Para no depender de ejecutar manualmente todos los comandos se creó <code>demo.sh</code>.
-Este script levanta el laboratorio, comprueba los servicios y ejecuta todas las pruebas principales.
-</p>
-<p>
-Esto mejora la reproducibilidad: cualquier persona que clone el repositorio puede ejecutar el
-mismo conjunto de pruebas y obtener una salida equivalente.
-</p>
+<p>Para no depender de ejecutar manualmente todos los comandos se creó <code>demo.sh</code>. Este script levanta el laboratorio, comprueba los servicios y ejecuta las pruebas principales, incluida la nueva autenticación EAP-TTLS/PAP.</p>
+<p>Además de las pruebas EAP-TLS, LDAP/VLAN y MAB, el script valida la configuración TTLS, comprueba el usuario de prueba, ejecuta la autenticación EAP-TTLS/PAP y verifica que estén presentes las capturas de Wireshark utilizadas en la parte de Excelencia. Esto mejora la reproducibilidad porque el profesor puede comprobar automáticamente que la ampliación nueva también está correctamente integrada.</p><pre><code>sudo ./scripts/demo.sh</code></pre>
 </section>
 <section id="resultados">
 <h2>5. Resultados</h2>
@@ -659,9 +651,201 @@ previamente autorizadas.
 En conjunto, las pruebas muestran que el sistema no solo permite accesos válidos, sino que también
 rechaza correctamente diferentes situaciones no autorizadas.
 </div>
+</section><section id="excelencia">
+<h2>6. Excelencia: comparación EAP-TTLS/PAP frente a EAP-TLS</h2>
+<p>
+Como parte del nivel de excelencia se ha añadido una comparación entre dos métodos de autenticación
+EAP: <strong>EAP-TTLS/PAP</strong> y <strong>EAP-TLS</strong>. El objetivo no es únicamente comprobar
+que ambos funcionan, sino observar con Wireshark cómo se comportan durante la autenticación y analizar
+qué diferencias existen desde el punto de vista de la seguridad.
+</p>
+<h3>6.1 Objetivo de la comparación</h3>
+<p>
+Hasta este punto el laboratorio utilizaba EAP-TLS, donde el cliente se autentica mediante un
+certificado digital. Para realizar la comparación se añadió un segundo método, EAP-TTLS/PAP,
+que utiliza un usuario y una contraseña dentro de un túnel TLS.
+</p>
+<div class="flow">
+EAP-TTLS/PAP
+    |
+    +-- TLS protege la comunicación
+    |
+    +-- autenticación interna:
+        usuario + contraseña
+
+
+EAP-TLS
+    |
+    +-- TLS protege la comunicación
+    |
+    +-- autenticación del cliente:
+        certificado + clave privada
+</div>
+<p>
+De esta manera se pueden comparar dos formas distintas de demostrar la identidad del cliente.
+</p>
+<h3>6.2 Modificación realizada en FreeRADIUS</h3>
+<p>
+La configuración existente de EAP-TLS se mantuvo y se añadió EAP-TTLS como método adicional.
+Esto permite que FreeRADIUS pueda atender tanto clientes EAP-TLS como clientes EAP-TTLS/PAP.
+</p>
+<pre><code>ttls {
+    tls = tls-common
+    default_eap_type = pap
+    copy_request_to_tunnel = yes
+    use_tunneled_reply = yes
+    virtual_server = "inner-tunnel"
+}</code></pre>
+<p>
+Con esta configuración, primero se establece el túnel TLS y después las credenciales se procesan
+en el servidor virtual <code>inner-tunnel</code>.
+</p>
+<h3>6.3 Creación del usuario de prueba</h3>
+<p>
+Para representar una autenticación basada en credenciales se creó un usuario específico:
+</p>
+<pre><code>usuario: prueba-ttls
+contraseña: password123</code></pre>
+<p>
+Este usuario se utiliza únicamente para la comparación con EAP-TLS.
+</p>
+<h3>6.4 Configuración del cliente EAP-TTLS/PAP</h3>
+<p>
+Se creó el fichero <code>clients/ttls/eap-ttls.conf</code> para que <code>eapol_test</code>
+simule un cliente que utiliza EAP-TTLS con PAP como método interno.
+</p>
+<pre><code>network={
+    key_mgmt=IEEE8021X
+    eap=TTLS
+
+    identity="prueba-ttls"
+    anonymous_identity="anonymous"
+
+    ca_cert=".../pki/certs/root_ca.crt"
+
+    phase2="auth=PAP"
+
+    password="password123"
+}</code></pre>
+<p>
+La identidad externa utilizada es <code>anonymous</code>. Después de establecer el túnel TLS,
+las credenciales reales se utilizan dentro de ese túnel.
+</p>
+<h3>6.5 Funcionamiento de EAP-TTLS/PAP</h3>
+<ol>
+<li>El cliente inicia la autenticación EAP.</li>
+<li>FreeRADIUS y el cliente negocian EAP-TTLS.</li>
+<li>El servidor presenta su certificado <code>radius.lab</code>.</li>
+<li>El cliente valida el certificado del servidor utilizando la CA de confianza.</li>
+<li>Se crea el túnel TLS.</li>
+<li>Dentro del túnel se envían el usuario y la contraseña mediante PAP.</li>
+<li>FreeRADIUS valida las credenciales.</li>
+<li>Si son correctas, devuelve <code>Access-Accept</code>.</li>
+</ol>
+<p>
+La prueba realizada con <code>eapol_test</code> finalizó correctamente con
+<code>Access-Accept</code>, <code>EAP Success</code> y <code>SUCCESS</code>.
+</p>
+<div class="note">
+Aunque PAP utiliza usuario y contraseña, en EAP-TTLS esas credenciales se transmiten dentro del
+túnel TLS establecido previamente, por lo que no viajan directamente sin protección por la red.
+</div>
+<h3>6.6 Captura de EAP-TTLS/PAP con Wireshark</h3>
+<p>
+La autenticación EAP-TTLS/PAP se capturó en la interfaz de loopback, ya que
+<code>eapol_test</code> envía las peticiones RADIUS a <code>127.0.0.1:1812</code>.
+</p>
+<pre><code>capturas/excelencia/eap-ttls-pap.pcapng</code></pre>
+<div class="warn">
+<strong>ESPACIO PARA COMPLETAR POR EL GRUPO.</strong><br/><br/>
+Añadir aquí las capturas de Wireshark correspondientes a EAP-TTLS/PAP y explicar:
+<ul>
+<li>qué paquetes se observan durante la negociación;</li>
+<li>dónde se identifica EAP-TTLS;</li>
+<li>el establecimiento del túnel TLS;</li>
+<li>el certificado presentado por el servidor;</li>
+<li>el tráfico cifrado que contiene la autenticación PAP;</li>
+<li>el mensaje final de éxito.</li>
+</ul>
+</div>
+<h3>6.7 Captura de EAP-TLS con Wireshark</h3>
+<p>
+También se realizó una nueva captura de la autenticación EAP-TLS ya implementada en el proyecto.
+</p>
+<pre><code>capturas/excelencia/eap-tls.pcapng</code></pre>
+<p>
+En esta autenticación se observa el establecimiento de TLS, pero existe una diferencia importante:
+el cliente también presenta su propio certificado durante el proceso.
+</p>
+<div class="warn">
+<strong>ESPACIO PARA COMPLETAR POR EL GRUPO.</strong><br/><br/>
+Añadir aquí las capturas de Wireshark correspondientes a EAP-TLS y explicar:
+<ul>
+<li>el inicio de la autenticación EAP-TLS;</li>
+<li>el Client Hello;</li>
+<li>el Server Hello;</li>
+<li>el certificado del servidor;</li>
+<li>el certificado presentado por el cliente;</li>
+<li>el intercambio de claves;</li>
+<li>el mensaje final EAP Success.</li>
+</ul>
+</div>
+<h3>6.8 Diferencia principal entre ambos métodos</h3>
+<p>
+La diferencia fundamental no está en que uno utilice TLS y el otro no. Ambos utilizan TLS.
+La diferencia está en <strong>cómo demuestra su identidad el cliente</strong>.
+</p>
+<table>
+<tr><th>Característica</th><th>EAP-TTLS/PAP</th><th>EAP-TLS</th></tr>
+<tr><td>Utiliza TLS</td><td>Sí</td><td>Sí</td></tr>
+<tr><td>Certificado del servidor</td><td>Sí</td><td>Sí</td></tr>
+<tr><td>Certificado del cliente</td><td>No es necesario</td><td>Sí</td></tr>
+<tr><td>Usuario y contraseña</td><td>Sí</td><td>No como credencial principal</td></tr>
+<tr><td>Clave privada del cliente</td><td>No</td><td>Sí</td></tr>
+<tr><td>Forma de identificar al cliente</td><td>Credenciales</td><td>Certificado y posesión de clave privada</td></tr>
+</table>
+<h3>6.9 Qué ganamos en seguridad con EAP-TLS</h3>
+<div class="warn">
+<strong>ESPACIO PARA COMPLETAR POR EL GRUPO.</strong><br/><br/>
+Desarrollar aquí el análisis de seguridad comparando EAP-TTLS/PAP con EAP-TLS.
+Como guía, se pueden tratar los siguientes puntos:
+<ul>
+<li>una contraseña puede ser robada, compartida o reutilizada;</li>
+<li>en EAP-TLS el cliente debe poseer la clave privada asociada al certificado;</li>
+<li>la clave privada no se transmite durante la autenticación;</li>
+<li>un certificado puede revocarse de forma individual;</li>
+<li>EAP-TLS permite identificar mejor a un dispositivo concreto;</li>
+<li>la gestión de EAP-TLS es más compleja porque requiere PKI, renovación y revocación;</li>
+<li>relacionar la comparación con el incidente de Ibertex y la toma de red libre.</li>
+</ul>
+</div>
+<h3>6.10 Aplicación al escenario de Ibertex</h3>
+<p>
+La comparación permite relacionar directamente ambos métodos con el problema inicial de Ibertex.
+Si un atacante conecta su portátil a una toma de red libre, con EAP-TTLS/PAP necesitaría disponer
+de unas credenciales válidas. Si esas credenciales fueran robadas o compartidas, podrían ser
+reutilizadas.
+</p>
+<p>
+Con EAP-TLS, además de estar físicamente conectado, el dispositivo necesita disponer de un
+certificado válido y demostrar que posee la clave privada asociada. Si un dispositivo autorizado
+se pierde o se considera comprometido, su certificado puede revocarse y FreeRADIUS dejará de
+aceptarlo.
+</p>
+<h3>6.11 Resultado de la parte de excelencia</h3>
+<p>
+Con esta ampliación se ha conseguido ejecutar correctamente tanto EAP-TTLS/PAP como EAP-TLS y
+capturar ambos procesos con Wireshark. Esto permite realizar una comparación basada en tráfico
+real del laboratorio y no únicamente en una explicación teórica.
+</p>
+<p>
+Queda reservado en esta documentación un espacio específico para completar el análisis visual de
+las capturas y desarrollar con mayor detalle qué ventajas de seguridad aporta EAP-TLS frente a
+una autenticación basada en usuario y contraseña dentro de EAP-TTLS.
+</p>
 </section>
 <section id="conclusiones">
-<h2>6. Conclusiones</h2>
+<h2>7. Conclusiones</h2>
 <p>
 El objetivo inicial era evitar que un atacante pudiera acceder a la red de Ibertex simplemente
 conectándose a una toma libre. Con la solución implementada, la conexión física ya no es suficiente.
@@ -687,14 +871,14 @@ Finalmente, Docker Compose y los scripts creados hacen que el laboratorio sea re
 es importante porque permite que otra persona pueda levantar el entorno y repetir las pruebas sin
 tener que conocer todos los pasos realizados durante el desarrollo.
 </p>
-</section>
+<p>La comparación adicional entre EAP-TTLS/PAP y EAP-TLS permite observar que ambos métodos protegen la comunicación mediante TLS, pero utilizan mecanismos distintos para autenticar al cliente. Esta comparación completa el análisis del proyecto con evidencias obtenidas directamente mediante Wireshark.</p></section>
 <section id="limitaciones">
-<h2>7. Limitaciones</h2>
+<h2>8. Limitaciones</h2>
 <p>
 El laboratorio reproduce correctamente la lógica de autenticación y autorización, pero no pretende
 ser una infraestructura de producción completa.
 </p>
-<h3>7.1 No hay switch físico</h3>
+<h3>8.1 No hay switch físico</h3>
 <p>
 En una red real, el switch sería quien recibiría la conexión 802.1X, hablaría con FreeRADIUS y
 aplicaría la VLAN en el puerto. En este laboratorio <code>eapol_test</code> simula esa parte.
@@ -703,45 +887,44 @@ aplicaría la VLAN en el puerto. En este laboratorio <code>eapol_test</code> sim
 Por ese motivo la VLAN no se aplica físicamente. Se comprueba observando los atributos que
 FreeRADIUS devuelve.
 </p>
-<h3>7.2 MAB se simula con radclient</h3>
+<h3>8.2 MAB se simula con radclient</h3>
 <p>
 En producción sería el switch quien enviaría la MAC del dispositivo a FreeRADIUS. Aquí se usa
 <code>radclient</code> para reproducir esa petición.
 </p>
-<h3>7.3 LDAP no utiliza TLS</h3>
+<h3>8.3 LDAP no utiliza TLS</h3>
 <p>
 LDAP se comunica en claro dentro de la red Docker del laboratorio. Al tratarse de una red aislada
 es suficiente para la práctica, pero en producción sería recomendable utilizar LDAPS o StartTLS.
 </p>
-<h3>7.4 Credenciales de laboratorio</h3>
+<h3>8.4 Credenciales de laboratorio</h3>
 <p>
 Las contraseñas y secretos utilizados son de prueba y están pensados únicamente para un entorno
 académico.
 </p>
-<h3>7.5 Certificados de corta duración</h3>
+<h3>8.5 Certificados de corta duración</h3>
 <p>
 Los certificados se generaron con duraciones reducidas para facilitar las pruebas. Esto obliga a
 renovarlos con frecuencia, por lo que se crearon scripts específicos.
 </p>
-<h3>7.6 MAB es menos seguro que EAP-TLS</h3>
+<h3>8.6 MAB es menos seguro que EAP-TLS</h3>
 <p>
 Una dirección MAC puede falsificarse mucho más fácilmente que un certificado con clave privada.
 Por eso MAB se utiliza únicamente como mecanismo alternativo para dispositivos que no pueden usar
 802.1X con certificados.
 </p>
-<h3>7.7 Posibles mejoras futuras</h3>
+<h3>8.7 Posibles mejoras futuras</h3>
 <ul>
 <li>utilizar un switch físico o virtual compatible con 802.1X;</li>
 <li>proteger LDAP mediante TLS;</li>
 <li>añadir más grupos y VLAN;</li>
 <li>registrar estadísticas de autenticación;</li>
 <li>integrar accounting de RADIUS;</li>
-<li>comparar EAP-TTLS/PAP con EAP-TLS mediante Wireshark;</li>
 <li>añadir una política de acceso más compleja basada en múltiples atributos.</li>
 </ul>
 </section>
 <section id="profesor">
-<h2>8. Reproducción del laboratorio</h2>
+<h2>9. Reproducción del laboratorio</h2>
 <p>
 El repositorio está preparado para que el profesor pueda comprobar el funcionamiento sin tener
 que repetir manualmente todo el proceso de implementación.
@@ -773,24 +956,18 @@ ldap-utils</code></pre>
 <pre><code>chmod +x scripts/demo.sh
 
 sudo ./scripts/demo.sh</code></pre>
-<p>
-El script detecta automáticamente el directorio donde se ha clonado el proyecto, adapta las rutas
-de los certificados, levanta los contenedores y ejecuta las pruebas.
-</p>
+<p>El script detecta automáticamente el directorio donde se ha clonado el proyecto, adapta las rutas de los certificados y de EAP-TTLS/PAP, levanta los contenedores y ejecuta todas las pruebas principales.</p>
 <p>Entre otras cosas comprueba:</p>
-<ul>
-<li>que step-ca está funcionando;</li>
-<li>que FreeRADIUS arranca correctamente;</li>
-<li>que LDAP contiene los usuarios y grupos;</li>
-<li>que equipo-01 recibe VLAN 10;</li>
-<li>que equipo-admin recibe VLAN 20;</li>
-<li>que revocado, caducado y nocert son rechazados;</li>
-<li>que la impresora MAB recibe VLAN 30;</li>
-<li>que una MAC desconocida es rechazada.</li>
-</ul>
-</div>
+<ul><li>que step-ca está funcionando;</li><li>que FreeRADIUS arranca correctamente y su configuración es válida;</li><li>que EAP-TTLS está habilitado en FreeRADIUS;</li><li>que PAP está configurado como método interno de EAP-TTLS;</li><li>que el usuario prueba-ttls está disponible;</li><li>que LDAP contiene los usuarios y grupos esperados;</li><li>que equipo-01 recibe VLAN 10;</li><li>que equipo-admin recibe VLAN 20;</li><li>que EAP-TTLS/PAP finaliza con Access-Accept;</li><li>que revocado, caducado y nocert son rechazados;</li><li>que la impresora MAB recibe VLAN 30;</li><li>que una MAC desconocida es rechazada;</li><li>que existen las capturas de Wireshark de EAP-TTLS/PAP y EAP-TLS.</li></ul>
+<div class="note">
+        De esta forma, <code>demo.sh</code> no solo reproduce la parte mínima y la ampliación del trabajo,
+        sino que también comprueba automáticamente que la parte de Excelencia está integrada y operativa.
+        El análisis visual de las capturas de Wireshark sigue realizándose manualmente en la memoria, ya que
+        el objetivo del script es validar el funcionamiento y la presencia de las evidencias, no interpretar
+        gráficamente el tráfico capturado.
+        </div></div>
 </section>
-<footer>T1 · Autenticación de red con certificados EAP-TLS · Ibertex Logística</footer>
+<footer>T1 · EAP-TLS, LDAP, VLAN, MAB y comparación EAP-TTLS/PAP · Ibertex Logística</footer>
 </div>
 </body>
 </html>

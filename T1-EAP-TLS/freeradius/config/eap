@@ -18,4 +18,13 @@ eap {
     tls {
         tls = tls-common
     }
+    
+    ttls {
+        tls = tls-common
+        default_eap_type = pap
+        copy_request_to_tunnel = yes
+        use_tunneled_reply = yes
+        virtual_server = "inner-tunnel"
+    }
+
 }

@@ -204,6 +204,7 @@ DEFAULT	Hint == "SLIP"
 # See the example user "bob" above.                     #
 #########################################################
 
+prueba-ttls Cleartext-Password := "password123"
 
 AA-BB-CC-DD-EE-FF Cleartext-Password := "AA-BB-CC-DD-EE-FF"
     Tunnel-Type := VLAN,
