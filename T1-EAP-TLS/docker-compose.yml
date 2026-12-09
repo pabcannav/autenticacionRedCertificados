@@ -5,8 +5,8 @@ services:
     restart: unless-stopped
 
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
 
     volumes:
       - ./pki:/home/step
@@ -32,8 +32,8 @@ services:
     restart: unless-stopped
 
     ports:
-      - "1812:1812/udp"
-      - "1813:1813/udp"
+      - "127.0.0.1:1812:1812/udp"
+      - "127.0.0.1:1813:1813/udp"
 
     volumes:
       - ./freeradius/certs:/etc/freeradius/3.0/certs

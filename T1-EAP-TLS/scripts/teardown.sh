@@ -35,8 +35,6 @@ if [ "$PURGE" -eq 1 ]; then
   find freeradius/certs -mindepth 1 -maxdepth 1 ! -name '.gitkeep' -exec rm -rf {} +
   # Certificados y claves emitidos para los clientes (mantiene los .conf)
   find clients -type f \( -name '*.crt' -o -name '*.key' -o -name '*.csr' -o -name '*.srl' \) -delete
-  # Logs de pruebas locales
-  rm -f captures/*.log
   echo "==> Limpieza completa. Para volver a montarlo: ./scripts/demo.sh"
 else
   echo "==> Laboratorio desmontado. El material generado (pki/certs) se conserva."
