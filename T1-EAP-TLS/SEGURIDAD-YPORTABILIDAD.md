@@ -35,3 +35,27 @@ Cada paso explica **qué** se hizo y **por qué**.
 | `scripts/issue-certs.sh` | Emite los certificados en cada máquina (se amplía en el paso 5) |
 | `step/templates/lab.tpl` | Plantilla X.509 con el punto de distribución de la CRL. Está fuera de `pki/` porque no es secreta y el equipo la necesita |
 | `.gitkeep` | Mantiene las carpetas vacías `pki/` y `freeradius/certs/` en git |
+
+## Paso 3: Sacar los secretos y backups del repo
+
+Se eliminan **31 ficheros** 
+
+| Dónde | Qué era |
+|---|---|
+| `pki/secrets/` | Claves privadas de la CA raíz e intermedia y **la contraseña que las descifra** |
+| `pki/config/`, `pki/db/` | Configuración y base de datos de esa CA |
+| `pki/radius.*`, `freeradius/certs/` | Certificado y **clave privada del servidor RADIUS**, cadena de CAs y CRL |
+| `clients/*/client.*` | Certificados y **claves privadas de los clientes** de prueba |
+
+Y los **5 ficheros `.backup`**: git ya guarda todas las versiones anteriores
+(`git log -p <fichero>` las muestra)
+
+**Las capturas de Wireshark (`capturas/excelencia/*.pcapng`) se mantienen:** son
+entregables y no contienen claves privadas. En la de EAP-TTLS/PAP la contraseña viaja
+dentro del túnel TLS, cifrada.
+
+> **Sobre el historial:** las claves antiguas siguen en el historial de git (commits
+> anteriores). No es un problema porque **esa CA se retira**: en el paso 4 cada
+> máquina genera una CA nueva y FreeRADIUS deja de confiar en la antigua. Borrar el
+> historial exigiría reescribir la historia de todas las ramas del equipo, y no aporta
+> nada una vez que la CA ya no se usa.
