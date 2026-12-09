@@ -39,6 +39,7 @@ mkdir -p pki/issued
 emitir radius.lab      radius  --san radius.lab --san radius --san 172.30.0.20
 emitir equipo-01       valid
 emitir equipo-admin    admin
+emitir usuario-no-ldap noldap
 emitir equipo-revocado revoked
 emitir equipo-caducado expired --not-after 1m
 
@@ -60,7 +61,7 @@ chmod 644 freeradius/certs/radius-chain.crt freeradius/certs/ca-bundle.crt freer
 
 # 5. Clientes: raíz de confianza + certificado y clave de cada uno
 cp pki/certs/root_ca.crt clients/root_ca.crt
-for c in valid admin revoked expired; do
+for c in valid admin revoked expired noldap; do
   mkdir -p "clients/$c"
   cp "pki/issued/$c.crt" "clients/$c/client.crt"
   cp "pki/issued/$c.key" "clients/$c/client.key"

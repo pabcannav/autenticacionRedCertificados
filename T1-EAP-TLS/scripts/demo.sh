@@ -97,10 +97,10 @@ run_eap_test() {
 
     else
 
-        if grep -q "SUCCESS" "$outfile"; then
-            fail "$name: se esperaba rechazo/fallo y se obtuvo SUCCESS"
+        if grep -q "code=2 (Access-Accept)" "$outfile" || ! grep -qx "FAILURE" "$outfile"; then
+            fail " $name: se esperaba Access-Reject y FAILURE"
         else
-            ok "$name: rechazo/fallo esperado"
+            ok "$name: Access-Reject/fallo esperado"
         fi
 
     fi
@@ -350,6 +350,11 @@ run_eap_test \
     "clients/spoof/eap-tls.conf" \
     "REJECT"
 
+run_eap_test \
+    "usuario-no-ldap" \
+    "clients/noldap/eap-tls.conf" \
+    "REJECT"
+
 title "10. MAB - IMPRESORA AUTORIZADA / VLAN 30"
 
 run_mab_test \
@@ -409,6 +414,7 @@ if [ "$FAIL" -eq 0 ]; then
     echo " caducado        -> EAP-TLS                          -> REJECT"
     echo " sin cert.       -> EAP-TLS                          -> REJECT"
     echo " suplantacion    -> EAP-TLS (cert. equipo-01 pide equipo-admin) -> REJECT"
+    echo " usuario-no-ldap -> EAP-TLS (cert. valido, sin grupo LDAP)  -> REJECT"
     echo " impresora       -> MAB          -> VLAN 30          -> ACCEPT"
     echo " MAC desconocida                                      -> REJECT"
     echo " capturas Wireshark EAP-TTLS/PAP y EAP-TLS          -> OK"
