@@ -123,3 +123,48 @@ ejecuta `openssl rehash` y verifica su firma. La versión anterior ejecutaba
 > **Importante:** FreeRADIUS tiene `check_crl = yes`. Si no hay CRL instalada,
 > rechaza **a todos**, incluso a los certificados válidos (*fail closed*). Por eso
 > `issue-certs.sh` llama a `refresh-crl.sh` al final.
+
+
+## Paso 6: todo se ejecuta dentro de los contenedores
+
+**Antes:** `eapol_test` y `radclient` se ejecutaban en el host. Hacía falta Linux con
+esas herramientas instaladas, los scripts usaban `sudo`, y `demo.sh` reescribía las
+configuraciones de cliente con `sed -i` para meter la ruta absoluta de cada uno
+(`/home/alberto/...`). En macOS, `sed -i -E` funciona de otra manera.
+
+**Ahora:**
+
+- `freeradius/Dockerfile` instala `eapoltest`. `radclient` ya venía con `freeradius-utils`.
+- `docker-compose.yml` monta `./clients:/clients:ro` en FreeRADIUS (solo lectura).
+- Las configuraciones de cliente usan **rutas del contenedor** (`/clients/...`), iguales para todos.
+- Todas las configuraciones de cliente añaden **`domain_suffix_match="radius.lab"`**:
+  el cliente comprueba que el certificado del servidor es de `radius.lab`, no solo
+  que lo firmó nuestra CA. Protege contra un servidor falso (*evil twin*). Es
+  especialmente importante en **EAP-TTLS/PAP**: la contraseña viaja en claro dentro
+  del túnel, así que si el cliente acepta un servidor falso, el atacante la recibe.
+
+Cambios en `scripts/demo.sh`:
+
+| Cambio | Por qué |
+|---|---|
+| `docker exec freeradius eapol_test -c "/$config"` | Se ejecuta dentro del contenedor con las rutas montadas |
+| `docker exec -i freeradius radclient ...` | Igual para MAB. `-i` deja pasar la entrada del `echo` al contenedor |
+| Dependencias del host: `docker openssl curl python3` | `eapol_test`, `radclient` y `ldapsearch` ya están en los contenedores |
+| Se elimina "Adaptación de rutas" | Las rutas ya son fijas; la demo ya no modifica ficheros del repo |
+| `setup-ca.sh` + `issue-certs.sh` justo después de levantar | Los certificados existen antes de validar FreeRADIUS (antes fallaba en un clon nuevo) |
+| Se eliminan `renew-admin-cert.sh` y `renew-radius-and-valid.sh` | `issue-certs.sh` emite los 5 certificados sin `sudo` |
+| Espera a que caduque el certificado de 1 minuto | `openssl x509 -checkend 0` falla cuando ha caducado. Sin la espera, la prueba de caducado podía pasar por casualidad |
+
+Resultado en un Mac, desde una CA nueva:
+
+| Prueba | Resultado |
+|---|---|
+| equipo-01 (EAP-TLS) | SUCCESS, VLAN 10 |
+| equipo-admin (EAP-TLS) | SUCCESS, VLAN 20 |
+| prueba-ttls (EAP-TTLS/PAP) | SUCCESS |
+| equipo-revocado | FAILURE (CRL) |
+| equipo-caducado | FAILURE |
+| sin certificado | FAILURE |
+
+> La VLAN viaja en el atributo 81 (`Tunnel-Private-Group-Id`). `eapol_test` la muestra
+> en hexadecimal ASCII: `3130` = "10", `3230` = "20".
