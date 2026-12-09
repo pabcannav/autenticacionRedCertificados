@@ -27,6 +27,108 @@ Cada paso explica **qué** se hizo y **por qué**.
 
 ---
 
+## Cómo ejecutarlo (paso a paso)
+
+### Requisitos
+
+| Herramienta | Cómo comprobarlo |
+|---|---|
+| Docker (Docker Desktop en Mac, Docker Engine en Linux) | `docker --version` |
+| Docker Compose v2 | `docker compose version` (con espacio, no `docker-compose`) |
+| `git`, `openssl`, `curl`, `python3` | `git --version`, `openssl version`, `curl --version`, `python3 --version` |
+
+`eapol_test`, `radclient` y `ldapsearch` **no** hacen falta en tu máquina: están
+dentro de los contenedores.
+
+> **Linux:** tu usuario debe poder usar Docker **sin `sudo`**. Si `docker ps` pide
+> `sudo`, ejecuta `sudo usermod -aG docker $USER` y cierra sesión y vuelve a
+> entrar. No ejecutes los scripts con `sudo`: los ficheros generados quedarían a
+> nombre de root.
+
+### 1. Parar lo que tengas levantado de otras ramas
+
+Los contenedores tienen nombres fijos (`step-ca`, `freeradius`, `ldap`), así que no
+pueden convivir dos copias. Desde la carpeta `T1-EAP-TLS` de la rama en la que
+estuvieras:
+
+```bash
+docker compose down -v
+```
+
+`-v` borra también el volumen de LDAP, para que arranque con su base de datos limpia.
+
+### 2. Cambiar a esta rama
+
+```bash
+git fetch
+git switch final-seguro
+git pull
+cd T1-EAP-TLS
+```
+
+### 3. Borrar restos de la CA antigua
+
+En otras ramas `pki/`, `freeradius/certs/` y `clients/` tenían ficheros generados.
+step-ca solo crea una CA nueva si `pki/` está vacío, así que hay que limpiarlos.
+Primero mira qué se va a borrar (`-n` no borra nada):
+
+```bash
+git clean -ndX .
+```
+
+Solo deben aparecer ficheros de `pki/`, `freeradius/certs/` y `clients/` (claves,
+certificados, CRL). Si es así:
+
+```bash
+git clean -fdX .
+ls -a pki        # debe mostrar solo .gitkeep
+```
+
+`-X` solo borra ficheros **ignorados por `.gitignore`**: nunca toca código ni configuración.
+
+### 4. Ejecutar la demo
+
+```bash
+./scripts/demo.sh
+```
+
+Tarda **1-2 minutos** (espera a que caduque el certificado de 1 minuto). Hace todo:
+levanta los contenedores, crea y configura la CA, emite los certificados y ejecuta
+las pruebas. Al final debe mostrar:
+
+```
+Comprobaciones correctas : 17
+Comprobaciones con error  : 0
+ TODAS LAS PRUEBAS HAN FINALIZADO CORRECTAMENTE
+```
+
+### Uso diario
+
+| Qué quieres hacer | Comando (desde `T1-EAP-TLS`) |
+|---|---|
+| Repetir todas las pruebas | `./scripts/demo.sh` |
+| Renovar los certificados (duran **24 h**) | `./scripts/issue-certs.sh` |
+| Una prueba suelta | `docker exec freeradius eapol_test -c /clients/valid/eap-tls.conf -a 127.0.0.1 -s T1_RADIUS_SECRET \| tail -1` |
+| Ver los logs de FreeRADIUS | `docker compose logs freeradius \| tail -40` |
+| Parar todo | `docker compose down` |
+| Empezar de cero | `docker compose down -v`, `git clean -fdX .` y `./scripts/demo.sh` |
+
+Configuraciones de prueba disponibles en `/clients/`: `valid`, `admin`, `revoked`,
+`expired`, `nocert`, `spoof` (`eap-tls.conf`) y `ttls` (`eap-ttls.conf`).
+
+### Si algo falla
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `Conflict. The container name "/step-ca" is already in use` | Hay contenedores de otra rama o carpeta levantados | Paso 1 en esa carpeta, o `docker rm -f step-ca freeradius ldap` |
+| `setup-ca.sh`: "la contraseña ya no está en los logs" | Se recreó el contenedor de step-ca después de crear la CA | Empezar de cero |
+| `failed to decrypt JWE: invalid password` | `pki/` tiene restos de otra CA | Empezar de cero |
+| Un certificado válido da `FAILURE` | No hay CRL instalada (`check_crl = yes` rechaza a todos) | `./scripts/refresh-crl.sh` |
+| Todo falla al día siguiente | Los certificados caducaron (duran 24 h) | `./scripts/issue-certs.sh` |
+| `permission denied` en `pki/` (Linux) | step-ca corre con el usuario 1000 y tu usuario tiene otro UID | `sudo chown -R 1000:1000 pki` |
+| `Bind for 0.0.0.0:1812 failed` o `:9000` | Otro programa usa ese puerto | Pararlo, o comprobar con `docker ps` que no hay otra copia levantada |
+| `freeradius` en bucle de reinicio | Faltan certificados o la carpeta `crl` | `./scripts/issue-certs.sh` |
+
 ## Paso 2: traer los ficheros de `desarrollo-santi`
 | Fichero | Para qué |
 |---|---|
