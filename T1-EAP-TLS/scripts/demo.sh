@@ -60,8 +60,8 @@ run_eap_test() {
 
     set +e
 
-    eapol_test \
-        -c "$config" \
+    docker exec freeradius eapol_test \
+        -c "/$config" \
         -a 127.0.0.1 \
         -p 1812 \
         -s "$RADIUS_SECRET" >"$outfile" 2>&1
@@ -122,7 +122,7 @@ run_mab_test() {
     set +e
 
     echo "User-Name = \"$mac\", User-Password = \"$mac\", Calling-Station-Id = \"$mac\"" | \
-        radclient -x 127.0.0.1:1812 auth "$RADIUS_SECRET" \
+        docker exec -i freeradius radclient -x 127.0.0.1:1812 auth "$RADIUS_SECRET" \
         >"$outfile" 2>&1
 
     set -e
@@ -157,7 +157,7 @@ title "1. COMPROBACION DE DEPENDENCIAS"
 
 missing=0
 
-for cmd in docker openssl curl ldapsearch eapol_test radclient; do
+for cmd in docker openssl curl python3; do
 
     if command -v "$cmd" >/dev/null 2>&1; then
         echo "[OK] $cmd"
@@ -181,54 +181,7 @@ fi
 
 echo "[OK] docker compose"
 
-title "2. ADAPTACION DE RUTAS AL EQUIPO ACTUAL"
-
-echo "Directorio detectado:"
-echo "$PROJECT_DIR"
-
-for client in valid revoked expired admin; do
-
-    conf="clients/$client/eap-tls.conf"
-
-    if [ -f "$conf" ]; then
-
-        sed -i -E \
-            -e "s#^[[:space:]]*ca_cert=.*#    ca_cert=\"$PROJECT_DIR/pki/certs/root_ca.crt\"#" \
-            -e "s#^[[:space:]]*client_cert=.*#    client_cert=\"$PROJECT_DIR/clients/$client/client.crt\"#" \
-            -e "s#^[[:space:]]*private_key=.*#    private_key=\"$PROJECT_DIR/clients/$client/client.key\"#" \
-            "$conf"
-
-        echo "[OK] $conf"
-
-    fi
-
-done
-
-if [ -f "clients/nocert/eap-tls.conf" ]; then
-
-    sed -i -E \
-        -e "s#^[[:space:]]*ca_cert=.*#    ca_cert=\"$PROJECT_DIR/pki/certs/root_ca.crt\"#" \
-        clients/nocert/eap-tls.conf
-
-    echo "[OK] clients/nocert/eap-tls.conf"
-
-fi
-
-if [ -f "clients/ttls/eap-ttls.conf" ]; then
-
-    sed -i -E \
-        -e "s#^[[:space:]]*ca_cert=.*#    ca_cert=\"$PROJECT_DIR/pki/certs/root_ca.crt\"#" \
-        clients/ttls/eap-ttls.conf
-
-    echo "[OK] clients/ttls/eap-ttls.conf"
-
-else
-
-    fail "No existe clients/ttls/eap-ttls.conf"
-
-fi
-
-title "3. LEVANTANDO LA INFRAESTRUCTURA"
+title "2. LEVANTANDO LA INFRAESTRUCTURA"
 
 docker compose up -d --build
 
@@ -254,7 +207,20 @@ done
 
 docker compose ps
 
-title "4. VALIDACION DE FREERADIUS"
+echo
+echo "Configurando la CA y emitiendo los certificados (duran 24 h)..."
+sleep 5
+./scripts/setup-ca.sh
+./scripts/issue-certs.sh
+
+if ! wait_container freeradius; then
+    fail "FreeRADIUS no esta disponible despues de emitir los certificados"
+    exit 1
+fi
+
+ok "CA configurada y 5 certificados emitidos (uno revocado, uno de 1 minuto)"
+
+title "3. VALIDACION DE FREERADIUS"
 
 if docker exec freeradius freeradius -XC \
     >"$TMP_DIR/radius-check.log" 2>&1; then
@@ -273,7 +239,7 @@ else
 
 fi
 
-title "5. COMPROBACION DE EAP-TTLS/PAP"
+title "4. COMPROBACION DE EAP-TTLS/PAP"
 
 if grep -q "ttls {" freeradius/config/eap; then
     ok "EAP-TTLS habilitado en FreeRADIUS"
@@ -293,7 +259,7 @@ else
     fail "No se ha encontrado el usuario prueba-ttls en freeradius/config/authorize"
 fi
 
-title "6. COMPROBACION DE LDAP"
+title "5. COMPROBACION DE LDAP"
 
 ldap_out="$TMP_DIR/ldap.log"
 
@@ -333,24 +299,7 @@ else
 
 fi
 
-title "7. RENOVACION DE CERTIFICADOS ACTIVOS"
-
-chmod +x scripts/*.sh 2>/dev/null || true
-
-./scripts/renew-radius-and-valid.sh
-./scripts/renew-admin-cert.sh
-
-if ! wait_container freeradius; then
-
-    fail "FreeRADIUS no esta disponible despues de renovar certificados"
-
-    exit 1
-
-fi
-
-ok "Certificados de radius.lab, equipo-01 y equipo-admin renovados"
-
-title "8. EAP-TLS - EQUIPO-01 / EMPLEADOS / VLAN 10"
+title "6. EAP-TLS - EQUIPO-01 / EMPLEADOS / VLAN 10"
 
 run_eap_test \
     "equipo-01" \
@@ -358,7 +307,7 @@ run_eap_test \
     "ACCEPT" \
     "3130"
 
-title "9. EAP-TLS - EQUIPO-ADMIN / ADMINS / VLAN 20"
+title "7. EAP-TLS - EQUIPO-ADMIN / ADMINS / VLAN 20"
 
 run_eap_test \
     "equipo-admin" \
@@ -366,14 +315,19 @@ run_eap_test \
     "ACCEPT" \
     "3230"
 
-title "10. EXCELENCIA - EAP-TTLS/PAP"
+title "8. EXCELENCIA - EAP-TTLS/PAP"
 
 run_eap_test \
     "eap-ttls-pap" \
     "clients/ttls/eap-ttls.conf" \
     "ACCEPT"
 
-title "11. PRUEBAS NEGATIVAS DE EAP-TLS"
+title "9. PRUEBAS NEGATIVAS DE EAP-TLS"
+
+echo "Esperando a que caduque el certificado de equipo-caducado (dura 1 minuto)..."
+while openssl x509 -checkend 0 -noout -in clients/expired/client.crt >/dev/null 2>&1; do
+    sleep 5
+done
 
 run_eap_test \
     "certificado-revocado" \
@@ -390,7 +344,7 @@ run_eap_test \
     "clients/nocert/eap-tls.conf" \
     "REJECT"
 
-title "12. MAB - IMPRESORA AUTORIZADA / VLAN 30"
+title "10. MAB - IMPRESORA AUTORIZADA / VLAN 30"
 
 run_mab_test \
     "impresora-autorizada" \
@@ -398,14 +352,14 @@ run_mab_test \
     "ACCEPT" \
     "30"
 
-title "13. MAB - MAC NO AUTORIZADA"
+title "11. MAB - MAC NO AUTORIZADA"
 
 run_mab_test \
     "mac-desconocida" \
     "11-22-33-44-55-66" \
     "REJECT"
 
-title "14. EXCELENCIA - CAPTURAS WIRESHARK"
+title "12. EXCELENCIA - CAPTURAS WIRESHARK"
 
 if [ -f "capturas/excelencia/eap-ttls-pap.pcapng" ]; then
     ok "Captura EAP-TTLS/PAP encontrada"
