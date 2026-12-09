@@ -59,3 +59,36 @@ dentro del túnel TLS, cifrada.
 > máquina genera una CA nueva y FreeRADIUS deja de confiar en la antigua. Borrar el
 > historial exigiría reescribir la historia de todas las ramas del equipo, y no aporta
 > nada una vez que la CA ya no se usa.
+
+## Paso 4: la CA se crea sola al arrancar
+
+**Cómo funciona:** al arrancar, el script de entrada de la imagen de step-ca
+comprueba si existe `pki/config/ca.json`. Si **no** existe y estas variables están
+definidas, ejecuta `step ca init` por sí mismo: crea la raíz y la intermedia, genera
+una contraseña aleatoria y la guarda en `pki/secrets/password`, que es justo donde
+step-ca la busca al arrancar.
+
+- **Cada persona del equipo tiene su propia CA local.** Ningun secreto viaja por git.
+- **`localhost` en los nombres de la CA** permite `curl --cacert pki/certs/root_ca.crt https://localhost:9000/health` sin `-k`.
+- **Se quita `./clients:/clients` del contenedor de la CA:** los certificados se emiten
+  en `pki/issued/` y `issue-certs.sh` los copia (paso 5). La CA no necesita ver la
+  carpeta de los clientes (mínimo privilegio).
+
+Después del primer arranque se ejecuta una vez:
+
+```bash
+./scripts/setup-ca.sh
+```
+
+que hace lo que antes se hacía a mano en `ca.json`
+
+| Ajuste | Para qué |
+|---|---|
+| Guarda la contraseña del provisioner `admin` | step-ca la muestra **una sola vez** en los logs. El script la lee de ahí y la guarda en `pki/secrets/provisioner_password` (ignorado por git) |
+| `insecureAddress: ":9001"` + `crl.enabled` | Publica la CRL por HTTP en `http://ca:9001/1.0/crl`. HTTP es suficiente porque la CRL va **firmada** por la CA |
+| `crl.generateOnRevoke: true` | Regenera la CRL en cuanto se revoca un certificado. Sin esto, un certificado revocado seguía funcionando por horas |
+| Plantilla `lab.tpl` | Añade a cada certificado la dirección de la CRL |
+| `minTLSCertDuration: 1m` | Permite emitir el certificado de 1 minuto para la prueba de caducado |
+
+El script modifica el JSON con Python (`json.load` / `json.dump`), nunca a mano, y se
+puede ejecutar varias veces sin romper nada.

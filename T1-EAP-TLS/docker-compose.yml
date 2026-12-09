@@ -10,10 +10,13 @@ services:
 
     volumes:
       - ./pki:/home/step
-      - ./clients:/clients
+      - ./step/templates:/home/step/templates:ro
 
     environment:
       - STEPPATH=/home/step
+      - DOCKER_STEPCA_INIT_NAME=EMPRESA-CA
+      - DOCKER_STEPCA_INIT_DNS_NAMES=ca,localhost,172.30.0.10
+      - DOCKER_STEPCA_INIT_PROVISIONER_NAME=admin
 
     networks:
       lab:
