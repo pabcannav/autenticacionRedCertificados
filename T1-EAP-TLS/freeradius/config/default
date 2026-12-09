@@ -292,6 +292,14 @@ authorize {
 	#
 	filter_username
 
+	# H-4 (MAB): el suplicante no debe poder declarar una MAC autorizada
+	# si la estación que presenta (Calling-Station-Id) es otra.
+	if (!&EAP-Message && &Calling-Station-Id && &User-Name) {
+		if (&Calling-Station-Id != &User-Name) {
+			reject
+		}
+	}
+
 	#
 	#  Some broken equipment sends passwords with embedded zeros.
 	#  i.e. the debug output will show
@@ -764,19 +772,29 @@ session {
 #  Once we KNOW that the user has been authenticated, there are
 #  additional steps we can take.
 post-auth {
-        if (LDAP-Group == "empleados") {
-            update reply {
-                Tunnel-Type := VLAN
-                Tunnel-Medium-Type := IEEE-802
-                Tunnel-Private-Group-Id := "10"
+        # H-2: para autenticación EAP-TLS con certificado cliente, solo se
+        # acepta si la identidad (ya verificada contra el CN por check_cert_cn)
+        # pertenece a un grupo LDAP autorizado. Si no, se rechaza por defecto.
+        if (&TLS-Client-Cert-Common-Name) {
+            if (LDAP-Group == "empleados") {
+                update reply {
+                    Tunnel-Type := VLAN
+                    Tunnel-Medium-Type := IEEE-802
+                    Tunnel-Private-Group-Id := "10"
+                }
             }
-        }
-
-        if (LDAP-Group == "admins") {
-            update reply {
-                Tunnel-Type := VLAN
-                Tunnel-Medium-Type := IEEE-802
-                Tunnel-Private-Group-Id := "20"
+            elsif (LDAP-Group == "admins") {
+                update reply {
+                    Tunnel-Type := VLAN
+                    Tunnel-Medium-Type := IEEE-802
+                    Tunnel-Private-Group-Id := "20"
+                }
+            }
+            else {
+                update reply {
+                    Reply-Message := "Certificado valido pero identidad no autorizada en LDAP"
+                }
+                reject
             }
         }
 	#

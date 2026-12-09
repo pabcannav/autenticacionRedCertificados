@@ -54,6 +54,9 @@ mkdir -p freeradius/certs/crl
 cp pki/issued/radius.key freeradius/certs/radius.key
 cp pki/issued/radius.crt freeradius/certs/radius-chain.crt
 cat pki/certs/intermediate_ca.crt pki/certs/root_ca.crt > freeradius/certs/ca-bundle.crt
+# N-1: FreeRADIUS corre como usuario freerad dentro del contenedor; los
+# ficheros copiados deben ser legibles por ese usuario.
+chmod 644 freeradius/certs/radius-chain.crt freeradius/certs/ca-bundle.crt freeradius/certs/radius.key
 
 # 5. Clientes: raíz de confianza + certificado y clave de cada uno
 cp pki/certs/root_ca.crt clients/root_ca.crt

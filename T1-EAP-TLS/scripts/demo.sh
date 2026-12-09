@@ -113,6 +113,7 @@ run_mab_test() {
     local mac="$2"
     local expected="$3"
     local expected_vlan="${4:-}"
+    local calling_station="${5:-$mac}"
     local outfile="$TMP_DIR/${name}.log"
 
     echo
@@ -121,7 +122,7 @@ run_mab_test() {
 
     set +e
 
-    echo "User-Name = \"$mac\", User-Password = \"$mac\", Calling-Station-Id = \"$mac\"" | \
+    echo "User-Name = \"$mac\", User-Password = \"$mac\", Calling-Station-Id = \"$calling_station\"" | \
         docker exec -i freeradius radclient -x 127.0.0.1:1812 auth "$RADIUS_SECRET" \
         >"$outfile" 2>&1
 
@@ -363,6 +364,15 @@ run_mab_test \
     "mac-desconocida" \
     "11-22-33-44-55-66" \
     "REJECT"
+
+title "11b. MAB - SUPLANTACION DE MAC (Calling-Station-Id distinta)"
+
+run_mab_test \
+    "mab-spoof-calling-station" \
+    "AA-BB-CC-DD-EE-FF" \
+    "REJECT" \
+    "" \
+    "11-22-33-44-55-66"
 
 title "12. EXCELENCIA - CAPTURAS WIRESHARK"
 
