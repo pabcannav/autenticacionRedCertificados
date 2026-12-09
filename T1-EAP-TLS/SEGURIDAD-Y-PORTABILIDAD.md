@@ -97,7 +97,7 @@ levanta los contenedores, crea y configura la CA, emite los certificados y ejecu
 las pruebas. Al final debe mostrar:
 
 ```
-Comprobaciones correctas : 17
+Comprobaciones correctas : 19
 Comprobaciones con error  : 0
  TODAS LAS PRUEBAS HAN FINALIZADO CORRECTAMENTE
 ```
@@ -110,8 +110,8 @@ Comprobaciones con error  : 0
 | Renovar los certificados (duran **24 h**) | `./scripts/issue-certs.sh` |
 | Una prueba suelta | `docker exec freeradius eapol_test -c /clients/valid/eap-tls.conf -a 127.0.0.1 -s T1_RADIUS_SECRET \| tail -1` |
 | Ver los logs de FreeRADIUS | `docker compose logs freeradius \| tail -40` |
-| Parar todo | `docker compose down` |
-| Empezar de cero | `docker compose down -v`, `git clean -fdX .` y `./scripts/demo.sh` |
+| Parar todo | './scripts/teardown.sh' |
+| Empezar de cero | `./scripts/teardown.sh --purge' y `./scripts/demo.sh` |
 
 Configuraciones de prueba disponibles en `/clients/`: `valid`, `admin`, `revoked`,
 `expired`, `nocert`, `spoof` (`eap-tls.conf`) y `ttls` (`eap-ttls.conf`).
@@ -344,3 +344,56 @@ los certificados, y solo entonces espera a FreeRADIUS.
 | Todos los certificados permiten `serverAuth` **y** `clientAuth` (`step/templates/lab.tpl`) | Mitigado con `domain_suffix_match` en los clientes y `check_cert_cn` en el servidor | Plantillas separadas: servidores solo `serverAuth`, clientes solo `clientAuth` |
 | MAB usa la MAC como usuario y contraseña | Es como funciona MAB: los dispositivos sin 802.1X no pueden hacer otra cosa | La MAC es pública y se falsifica con un comando: VLAN restringida para MAB, MAB solo en puertos concretos, y *profiling* del dispositivo |
 | Las claves de la CA antigua siguen en el historial de git | Esa CA está retirada: nadie confía en ella | Ninguna clave privada en git desde el principio |
+
+
+## Auditoría (informes `INFORME-AUDITORIA.md` y `AUDITORIA-PENTEST-final-seguro.md`)
+
+Dos informes de pentesting generados con OpenCode: el primero sobre el montaje
+anterior y el segundo sobre esta rama. Estado de cada hallazgo:
+
+| ID | Hallazgo | Estado | Cómo / por qué |
+|---|---|---|---|
+| H-1 | Suplantación de identidad con un certificado ajeno | ✅ Corregido | `check_cert_cn` (paso 7a). Prueba en `demo.sh`: `suplantacion-identidad` → REJECT |
+| H-2 | Certificado válido aceptado aunque el usuario no esté en LDAP | ✅ Corregido | `post-auth` rechaza por defecto si la identidad no está en `empleados` ni `admins`. Prueba en `demo.sh`: `usuario-no-ldap` → REJECT |
+| H-3 | EAP-TTLS/PAP permite entrar sin certificado | Aceptado | Es intencionado: es la comparación del nivel de excelencia. En producción se deshabilitaría o iría a una VLAN aparte |
+| H-4 | MAB no valida `Calling-Station-Id` | ⚠️ Mitigado parcialmente | Se rechaza si `Calling-Station-Id` ≠ `User-Name` (prueba en `demo.sh`). **No impide falsificar la MAC:** en una red real el switch rellena ambos con la MAC de la trama, y un atacante que la falsifica cambia los dos. Ver "Limitaciones conocidas" |
+| H-5 | Una CRL caducada bloquea a todos | Mitigado | `issue-certs.sh` y `demo.sh` instalan una CRL nueva cada vez. En producción: refresco automático (cron) y monitorizar `nextUpdate` |
+| H-6 | API de la CA y RADIUS publicados en todas las interfaces | ✅ Corregido | Puertos publicados solo en `127.0.0.1` en `docker-compose.yml` |
+| H-7 | EKUs mezclados (`serverAuth` + `clientAuth`) | Aceptado | Mitigado por `check_cert_cn` y `domain_suffix_match`. Ver "Limitaciones conocidas" |
+| H-8 | Endurecimiento RADIUS (secreto, `-X`, Message-Authenticator) | Aceptado | Ver "Limitaciones conocidas" |
+| H-9 | LDAP sin TLS y contraseña `admin` | Aceptado | Ver "Limitaciones conocidas" |
+| H-10 | Pruebas poco fiables | ✅ Corregido | Eliminados `test-all.sh` y `diagnostico.sh`; `demo.sh` compara cada resultado con el esperado |
+| N-1 | En Linux, FreeRADIUS (usuario `freerad`) no podía leer la clave del servidor | ✅ Corregido | `issue-certs.sh` deja los ficheros de `freeradius/certs/` en modo `644`. En macOS no se veía porque Docker Desktop gestiona los permisos de otra forma |
+
+### Observación: Access-Reject con EAP-Success dentro
+
+Al añadir la prueba de H-2 apareció un comportamiento sutil. Con `usuario-no-ldap`,
+el handshake TLS **termina bien** (certificado válido, CN correcto), así que el módulo
+`eap` prepara un **EAP-Success**. Después, `post-auth` consulta LDAP, no encuentra
+grupo y cambia la respuesta RADIUS a **Access-Reject**. El cliente recibe:
+
+```
+RADIUS message: code=3 (Access-Reject)
+EAP-Message: 03da0004            ← código 03 = EAP-Success
+MPPE keys OK: 0  mismatch: 1     ← sin claves de cifrado
+FAILURE
+```
+
+**El acceso se deniega igualmente:** el switch decide por el código RADIUS
+(Access-Reject), no por el paquete EAP de dentro, y sin claves no hay conexión
+cifrada. Pero el cliente recibe mensajes contradictorios. Por eso `demo.sh` ya no
+busca la palabra `SUCCESS` en cualquier parte de la salida, sino que comprueba que
+no hubo `Access-Accept` y que el veredicto final es `FAILURE`.
+
+### Por qué no se corrigió todo
+
+Un informe automático propone arreglos que hay que **evaluar**, no aplicar sin más:
+
+- **H-3** romperia la comparación EAP-TLS vs EAP-TTLS/PAP, que es un objetivo del trabajo.
+- **H-4:** el arreglo propuesto parece correcto pero no resuelve la amenaza real
+  (falsificar la MAC), y en switches reales podría rechazar dispositivos legítimos,
+  porque muchos envían `User-Name` como `aabbccddeeff` y `Calling-Station-Id` como
+  `AA-BB-CC-DD-EE-FF`.
+- **H-8:** `require_message_authenticator = yes` protege contra **BlastRADIUS**
+  (CVE-2024-3596). No se activa porque no se ha comprobado que `radclient` envíe
+  ese atributo en las pruebas MAB; en producción sería obligatorio.
