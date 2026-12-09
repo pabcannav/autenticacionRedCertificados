@@ -185,7 +185,7 @@ title "2. LEVANTANDO LA INFRAESTRUCTURA"
 
 docker compose up -d --build
 
-for container in step-ca ldap freeradius; do
+for container in step-ca ldap; do
 
     if wait_container "$container"; then
 
