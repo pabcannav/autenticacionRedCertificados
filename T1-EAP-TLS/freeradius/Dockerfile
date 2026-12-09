@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y \
     curl \
     freeradius-ldap \
     ldap-utils \
+    eapoltest \
     && rm -rf /var/lib/apt/lists/*
 
 EXPOSE 1812/udp
