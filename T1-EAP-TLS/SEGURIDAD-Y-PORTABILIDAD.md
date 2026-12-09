@@ -168,3 +168,49 @@ Resultado en un Mac, desde una CA nueva:
 
 > La VLAN viaja en el atributo 81 (`Tunnel-Private-Group-Id`). `eapol_test` la muestra
 > en hexadecimal ASCII: `3130` = "10", `3230` = "20".
+
+## Paso 7a: escalada de privilegios por suplantación de identidad
+
+### El problema
+
+FreeRADIUS busca al usuario en LDAP por `User-Name`, la identidad que **escribe el
+cliente**. TLS comprueba que el certificado es válido, pero **nada comprobaba que
+la identidad coincidiera con el nombre del certificado**.
+
+**Ataque:** un empleado con el certificado de `equipo-01` configura
+`identity="equipo-admin"` (`clients/spoof/eap-tls.conf`):
+
+```bash
+docker exec freeradius eapol_test -c /clients/spoof/eap-tls.conf -a 127.0.0.1 -s T1_RADIUS_SECRET
+```
+
+Resultado **antes** del arreglo (`captures/spoof-antes.log`):
+
+```
+Attribute 81 (Tunnel-Private-Group-Id)
+   Value: 3230          ← VLAN 20, la de administradores
+SUCCESS
+```
+
+Un empleado entra en la **VLAN de administradores**.
+
+### El arreglo
+
+En `freeradius/config/eap`, dentro de `tls-config tls-common`:
+
+```
+check_cert_cn = %{User-Name}
+```
+
+FreeRADIUS compara el **CN del certificado del cliente** con la identidad enviada y
+rechaza la conexión si no coinciden. Solo la CA puede poner un nombre en un
+certificado, así que la identidad ya no se puede falsificar. No afecta a EAP-TTLS:
+ahí el cliente no presenta certificado.
+
+Resultado **después** (`captures/spoof-despues.log`): `FAILURE`. En el log de FreeRADIUS:
+
+```
+Certificate CN (equipo-01) does not match specified value (equipo-admin)
+```
+
+`demo.sh` incluye ahora esta prueba como prueba negativa permanente

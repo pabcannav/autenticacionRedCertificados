@@ -344,6 +344,11 @@ run_eap_test \
     "clients/nocert/eap-tls.conf" \
     "REJECT"
 
+run_eap_test \
+    "suplantacion-identidad" \
+    "clients/spoof/eap-tls.conf" \
+    "REJECT"
+
 title "10. MAB - IMPRESORA AUTORIZADA / VLAN 30"
 
 run_mab_test \
@@ -393,6 +398,7 @@ if [ "$FAIL" -eq 0 ]; then
     echo " revocado        -> EAP-TLS                          -> REJECT"
     echo " caducado        -> EAP-TLS                          -> REJECT"
     echo " sin cert.       -> EAP-TLS                          -> REJECT"
+    echo " suplantacion    -> EAP-TLS (cert. equipo-01 pide equipo-admin) -> REJECT"
     echo " impresora       -> MAB          -> VLAN 30          -> ACCEPT"
     echo " MAC desconocida                                      -> REJECT"
     echo " capturas Wireshark EAP-TTLS/PAP y EAP-TLS          -> OK"

@@ -13,6 +13,7 @@ eap {
         check_all_crl = no
         ca_path_reload_interval = 60
         tls_min_version = "1.2"
+        check_cert_cn = %{User-Name}
     }
 
     tls {
