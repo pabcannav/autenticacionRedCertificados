@@ -1,4 +1,9 @@
-# T1 · Autenticación de red con certificados (EAP-TLS)
+> **Rama `final-seguro`:** el montaje cambió (CA generada en cada máquina, sin
+> secretos en git, todo dentro de los contenedores). Para ejecutarlo:
+> `./scripts/demo.sh`. Los cambios y sus motivos están en
+> [`SEGURIDAD-Y-PORTABILIDAD.md`](T1-EAP-TLS/SEGURIDAD-Y-PORTABILIDAD.md.). Las secciones de
+> este documento que hablan de `renew-*.sh`, `sudo` o rutas `/home/...` describen
+> el montaje anterior.# T1 · Autenticación de red con certificados (EAP-TLS)
 
 Máster en Ciberseguridad  
 Módulo de Seguridad de Redes

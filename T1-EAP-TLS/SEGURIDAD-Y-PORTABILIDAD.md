@@ -214,3 +214,31 @@ Certificate CN (equipo-01) does not match specified value (equipo-admin)
 ```
 
 `demo.sh` incluye ahora esta prueba como prueba negativa permanente
+
+## Prueba final desde un clon limpio
+
+```bash
+git clone -b final-seguro https://github.com/pabcannav/autenticacionRedCertificados.git
+cd autenticacionRedCertificados/T1-EAP-TLS
+./scripts/demo.sh
+```
+
+Resultado: **17 comprobaciones correctas, 0 errores** (en macOS, desde una CA nueva).
+
+Esta prueba encontró un fallo que no aparecía en la máquina de desarrollo:
+`demo.sh` esperaba a que FreeRADIUS arrancara **antes** de emitir los certificados,
+pero FreeRADIUS no puede arrancar sin ellos. Ahora espera a step-ca y LDAP, emite
+los certificados, y solo entonces espera a FreeRADIUS.
+
+---
+
+## Limitaciones conocidas (aceptadas para el laboratorio)
+
+| Limitación | Por qué se acepta aquí | Qué se haría en producción |
+|---|---|---|
+| Contraseña de admin de LDAP `admin` en `docker-compose.yml` y `freeradius/config/ldap`, y LDAP sin TLS | LDAP no publica ningún puerto (no tiene `ports:`): solo es accesible dentro de la red Docker local, y contiene dos usuarios de prueba | Contraseña en un gestor de secretos o en un `.env` fuera de git, y LDAPS (LDAP sobre TLS) |
+| Contraseña de prueba `password123` del usuario `prueba-ttls` (`authorize` y `clients/ttls/eap-ttls.conf`) | Es una cuenta ficticia que solo existe para la demo de EAP-TTLS/PAP | Usuarios en LDAP con contraseñas cifradas, nunca en ficheros del repo |
+| Secreto compartido RADIUS `T1_RADIUS_SECRET` en `clients.conf` | Solo protege el tráfico entre `eapol_test` y FreeRADIUS dentro del mismo contenedor | Un secreto largo y distinto por cada switch o punto de acceso |
+| Todos los certificados permiten `serverAuth` **y** `clientAuth` (`step/templates/lab.tpl`) | Mitigado con `domain_suffix_match` en los clientes y `check_cert_cn` en el servidor | Plantillas separadas: servidores solo `serverAuth`, clientes solo `clientAuth` |
+| MAB usa la MAC como usuario y contraseña | Es como funciona MAB: los dispositivos sin 802.1X no pueden hacer otra cosa | La MAC es pública y se falsifica con un comando: VLAN restringida para MAB, MAB solo en puertos concretos, y *profiling* del dispositivo |
+| Las claves de la CA antigua siguen en el historial de git | Esa CA está retirada: nadie confía en ella | Ninguna clave privada en git desde el principio |
