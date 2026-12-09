@@ -1,0 +1,37 @@
+# Seguridad y portabilidad del laboratorio (rama `final-seguro`)
+
+Esta rama parte de `alberto` (que a su vez parte de `desarrollo`) y **no cambia
+la funcionalidad**: mínimo, ampliación (LDAP, VLAN, MAB) y excelencia (EAP-TTLS/PAP)
+siguen siendo los mismos. Lo que cambia es **cómo se monta**, para que:
+
+1. **No haya secretos en git** (claves privadas, contraseñas).
+2. **Funcione en cualquier máquina** (Linux o Mac).
+3. **Funcione cualquier día**, no solo el día en que se emitieron los certificados.
+
+Cada paso explica **qué** se hizo y **por qué**.
+
+---
+
+## Problemas encontrados en 'rama'
+
+| # | Problema | Riesgo | Se arregla en |
+|---|---|---|---|
+| 1 | Claves privadas de la CA raíz e intermedia en git, **junto con la contraseña que las descifra** (`pki/secrets/password`) | El repo es público: cualquiera puede emitir certificados que nuestro FreeRADIUS aceptaría | Pasos 3-4 |
+| 2 | Claves privadas del servidor RADIUS y de los clientes en git | Cualquiera puede suplantar al servidor o a un usuario | Paso 3 |
+| 3 | Contraseña de admin de LDAP (`admin`) y de TTLS (`password123`) en texto plano | Acceso total al directorio LDAP | Paso 7 |
+| 4 | Certificados con validez de 24 h guardados en git (caducaron el 7 de diciembre) | La demo falla a cualquiera que clone el repo | Paso 5 |
+| 5 | Rutas fijas `/home/alberto/...` y `/home/saulo/...` en las configuraciones de cliente | Solo funciona en el ordenador de quien lo montó | Paso 6 |
+| 6 | `eapol_test` y `radclient` se ejecutan en el host y los scripts usan `sudo` | Requiere Linux con esas herramientas instaladas; no funciona en Mac | Paso 6 |
+| 7 | La identidad que escribe el cliente (`User-Name`) no se compara con el CN del certificado | **Escalada de privilegios**: con el certificado de `equipo-01` se puede pedir la identidad `equipo-admin` y obtener la VLAN 20 | Paso 7 |
+| 8 | Ficheros `.backup` en el repo | Ruido; git ya guarda el historial | Paso 3 |
+
+---
+
+## Paso 2: traer los ficheros de `desarrollo-santi`
+| Fichero | Para qué |
+|---|---|
+| `.gitignore` | Impide subir `pki/`, claves y certificados |
+| `scripts/setup-ca.sh` | Configura la CA recién creada (CRL, plantilla, certificados de 1 minuto) y guarda la contraseña del provisioner automáticamente |
+| `scripts/issue-certs.sh` | Emite los certificados en cada máquina (se amplía en el paso 5) |
+| `step/templates/lab.tpl` | Plantilla X.509 con el punto de distribución de la CRL. Está fuera de `pki/` porque no es secreta y el equipo la necesita |
+| `.gitkeep` | Mantiene las carpetas vacías `pki/` y `freeradius/certs/` en git |
