@@ -92,3 +92,34 @@ que hace lo que antes se hacía a mano en `ca.json`
 
 El script modifica el JSON con Python (`json.load` / `json.dump`), nunca a mano, y se
 puede ejecutar varias veces sin romper nada.
+
+## Paso 5: todos los certificados se emiten en cada maquina
+
+`scripts/issue-certs.sh` emite los 5 certificados del laboratorio. Sustituye a
+`renew-admin-cert.sh` y `renew-radius-and-valid.sh`:
+
+| Certificado | Dónde acaba | Para qué |
+|---|---|---|
+| `radius.lab` | `freeradius/certs/radius-chain.crt` + `radius.key` | Identidad del servidor RADIUS |
+| `equipo-01` | `clients/valid/` | Empleado → VLAN 10 |
+| `equipo-admin` | `clients/admin/` | Administrador → VLAN 20 |
+| `equipo-revocado` | `clients/revoked/` | Se emite y **se revoca**: debe ser rechazado |
+| `equipo-caducado` | `clients/expired/` | Dura **1 minuto**: debe ser rechazado |
+
+Detalles:
+
+- **Revocación:** `step ca revoke --cert --key` revoca demostrando la posesión de la
+  clave privada del certificado. Con `generateOnRevoke` la CRL se regenera al momento.
+- **Nombres de fichero** iguales a los que espera `freeradius/config/eap`
+  (`radius-chain.crt`, `ca-bundle.crt`), así que la configuración de FreeRADIUS no cambia.
+- **Los certificados duran 24 h:** basta con volver a ejecutar el script. Ya no se
+  guardan en git, así que no "caducan en el repo".
+
+`scripts/refresh-crl.sh` se reescribe para ejecutarse **dentro del contenedor de
+FreeRADIUS**: descarga la CRL de `http://ca:9001/1.0/crl`, la pasa de DER a PEM,
+ejecuta `openssl rehash` y verifica su firma. La versión anterior ejecutaba
+`openssl rehash` en el host, que no existe en macOS (LibreSSL)
+
+> **Importante:** FreeRADIUS tiene `check_crl = yes`. Si no hay CRL instalada,
+> rechaza **a todos**, incluso a los certificados válidos (*fail closed*). Por eso
+> `issue-certs.sh` llama a `refresh-crl.sh` al final.

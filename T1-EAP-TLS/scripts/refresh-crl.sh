@@ -1,21 +1,21 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Descarga la CRL de step-ca y la instala en FreeRADIUS.
+# Todo se hace dentro del contenedor: funciona igual en Mac y en Linux, sin sudo.
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$PROJECT"
-
-TMP="$(mktemp)"
-trap 'rm -f "$TMP"' EXIT
-
-curl -fsS http://localhost:9001/1.0/crl -o "$TMP"
-
-mkdir -p freeradius/certs/crl
-openssl crl -inform DER -in "$TMP" -out freeradius/certs/crl/ca.crl.pem
-chmod 644 freeradius/certs/crl/ca.crl.pem
-openssl rehash freeradius/certs/crl
-
-docker compose restart freeradius >/dev/null
-sleep 3
-
-echo "CRL actualizada y FreeRADIUS reiniciado."
-openssl crl -in freeradius/certs/crl/ca.crl.pem -noout -issuer -lastupdate -nextupdate
+docker exec freeradius sh -c '
+  set -e
+  DIR=/etc/freeradius/3.0/certs/crl
+  mkdir -p "$DIR"
+  rm -f "$DIR"/*
+  curl -fsS http://ca:9001/1.0/crl -o /tmp/crl.der
+  openssl crl -inform DER -in /tmp/crl.der -out "$DIR/ca.crl.pem"
+  openssl rehash "$DIR"
+  echo "Firma de la CRL:"
+  openssl crl -in "$DIR/ca.crl.pem" -CAfile /etc/freeradius/3.0/certs/ca-bundle.crt -noout
+  echo "Certificados revocados en la CRL:"
+  openssl crl -in "$DIR/ca.crl.pem" -noout -text | grep -c "Serial Number" || true
+'
+docker compose restart freeradius
+echo "CRL instalada y FreeRADIUS reiniciado."
