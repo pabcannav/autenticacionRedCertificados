@@ -266,9 +266,10 @@ resultado son:
 - Una huella SHA-256 de la raíz que permite verificar que el ancla de confianza es la correcta.
 
 En la rama final la CA se genera automáticamente al arrancar el contenedor si `pki/config/ca.json`
-no existe. La contraseña del provisioner se guarda en `pki/secrets/password` (ignorada por Git)
-y `scripts/setup-ca.sh` la recupera de los logs y la almacena en
-`pki/secrets/provisioner_password`. Después ajusta `ca.json` con Python —nunca a mano— para
+no existe. Se generan dos contrasenas distintas, ninguna de las cuales se sube a git:
+- las *claves de la CA* que step-ca guarda en `pki/secrets/password` y usa cada vez que arranca para descifrar la clave privada de la CA intermedia.
+- la del *provisioner* `admin`, que serve para pedir certificados. Step-ca solo la muestra una vez, en los logs del primer arranque. `scripts/setup-ca.sh` la recupera de ahi y la guarda en `pki/secrets/provisioner_password`.
+Después ajusta `ca.json` con Python —nunca a mano— para
 añadir la CRL y la plantilla.
 
 #raw(
@@ -648,8 +649,15 @@ El resultado fueron dos informes: `INFORME-AUDITORIA.md`, sobre el primer protot
 hallazgos (H-1 a H-10). El segundo verificó la corrección de H-1, pero detectó que H-2 seguía
 abierto y un fallo funcional nuevo (N-1); tras esa segunda pasada se corrigieron H-2, N-1, H-6
 y parcialmente H-4, y se documentaron H-3, H-5, H-7, H-8 y H-9 como limitaciones asumidas.
+== Lo que la auditoría automática no analizó
 
-== Vulnerabilidades encontradas tras el primer prototipo
+El primer informe trató explícitamente los secretos en Git como *riesgo aceptado por el
+propietario* y no los analizó. Es decir, el problema más grave del proyecto no lo encontró la
+auditoría automática, sino la revisión humana. Se corrigió en la rama `final-seguro`: cada
+máquina genera su propia CA al arrancar, `.gitignore` impide subir claves y certificados, y
+los certificados se emiten al ejecutar la demo. Las claves antiguas siguen en el historial de
+Git, pero esa CA está retirada y ya no protege nada. La misma revisión detectó H-1 de forma
+independiente y lo corrigió con `check_cert_cn`; el segundo informe verificó esa corrección.
 
 El primer prototipo funcionaba en el caso feliz, pero la revisión adversarial mostró que el
 modelo de seguridad no se sostenía. Los hallazgos más graves fueron:
