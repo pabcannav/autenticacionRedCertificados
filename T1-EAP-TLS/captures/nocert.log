@@ -1,0 +1,163 @@
+Reading configuration file 'clients/nocert/eap-tls.conf'
+Line: 1 - start of a new network block
+key_mgmt: 0x8
+eap methods - hexdump(len=16): 00 00 00 00 0d 00 00 00 00 00 00 00 00 00 00 00
+identity - hexdump_ascii(len=15):
+     73 69 6e 2d 63 65 72 74 69 66 69 63 61 64 6f      sin-certificado 
+ca_cert - hexdump_ascii(len=73):
+     2f 68 6f 6d 65 2f 73 61 75 6c 6f 2f 61 75 74 65   /home/saulo/aute
+     6e 74 69 63 61 63 69 6f 6e 52 65 64 43 65 72 74   nticacionRedCert
+     69 66 69 63 61 64 6f 73 2f 54 31 2d 45 41 50 2d   ificados/T1-EAP-
+     54 4c 53 2f 70 6b 69 2f 63 65 72 74 73 2f 72 6f   TLS/pki/certs/ro
+     6f 74 5f 63 61 2e 63 72 74                        ot_ca.crt       
+Priority group 0
+   id=0 ssid=''
+Authentication server 127.0.0.1:1812
+RADIUS local address: 127.0.0.1:45419
+ENGINE: Loading builtin engines
+ENGINE: Loading builtin engines
+EAPOL: SUPP_PAE entering state DISCONNECTED
+EAPOL: KEY_RX entering state NO_KEY_RECEIVE
+EAPOL: SUPP_BE entering state INITIALIZE
+EAP: EAP entering state DISABLED
+EAPOL: External notification - portValid=0
+EAPOL: External notification - portEnabled=1
+EAPOL: SUPP_PAE entering state CONNECTING
+EAPOL: SUPP_BE entering state IDLE
+EAP: EAP entering state INITIALIZE
+EAP: EAP entering state IDLE
+Sending fake EAP-Request-Identity
+EAPOL: Received EAP-Packet frame
+EAPOL: SUPP_PAE entering state RESTART
+EAP: EAP entering state INITIALIZE
+EAP: EAP entering state IDLE
+EAPOL: SUPP_PAE entering state AUTHENTICATING
+EAPOL: SUPP_BE entering state REQUEST
+EAPOL: getSuppRsp
+EAP: EAP entering state RECEIVED
+EAP: Received EAP-Request id=196 method=1 vendor=0 vendorMethod=0
+EAP: EAP entering state IDENTITY
+CTRL-EVENT-EAP-STARTED EAP authentication started
+EAP: Status notification: started (param=)
+EAP: EAP-Request Identity data - hexdump_ascii(len=0):
+EAP: using real identity - hexdump_ascii(len=15):
+     73 69 6e 2d 63 65 72 74 69 66 69 63 61 64 6f      sin-certificado 
+EAP: EAP entering state SEND_RESPONSE
+EAP: EAP entering state IDLE
+EAPOL: SUPP_BE entering state RESPONSE
+EAPOL: txSuppRsp
+WPA: eapol_test_eapol_send(type=0 len=20)
+TX EAP -> RADIUS - hexdump(len=20): 02 c4 00 14 01 73 69 6e 2d 63 65 72 74 69 66 69 63 61 64 6f
+Encapsulating EAP message into a RADIUS packet
+Learned identity from EAP-Response-Identity - hexdump(len=15): 73 69 6e 2d 63 65 72 74 69 66 69 63 61 64 6f
+Sending RADIUS message to authentication server
+RADIUS message: code=1 (Access-Request) identifier=0 length=144
+   Attribute 80 (Message-Authenticator) length=18
+      Value: f34f7caafe634337eaccf3ed79adae7c
+   Attribute 1 (User-Name) length=17
+      Value: 'sin-certificado'
+   Attribute 4 (NAS-IP-Address) length=6
+      Value: 127.0.0.1
+   Attribute 31 (Calling-Station-Id) length=19
+      Value: '02-00-00-00-00-01'
+   Attribute 12 (Framed-MTU) length=6
+      Value: 1400
+   Attribute 61 (NAS-Port-Type) length=6
+      Value: 19
+   Attribute 6 (Service-Type) length=6
+      Value: 2
+   Attribute 77 (Connect-Info) length=24
+      Value: 'CONNECT 11Mbps 802.11b'
+   Attribute 79 (EAP-Message) length=22
+      Value: 02c400140173696e2d636572746966696361646f
+RADIUS: Send 144 bytes to the server
+Next RADIUS client retransmit in 3 seconds
+EAPOL: SUPP_BE entering state RECEIVE
+Received 68 bytes from RADIUS server
+Received RADIUS message
+RADIUS message: code=11 (Access-Challenge) identifier=0 length=68
+   Attribute 80 (Message-Authenticator) length=18
+      Value: f2df267d5e41124ed65581201304b3ff
+   Attribute 79 (EAP-Message) length=12
+      Value: 01c5000a0da000000000
+   Attribute 24 (State) length=18
+      Value: e574f556e5b1f824f0e7f701f642f282
+STA 02:00:00:00:00:01: Received RADIUS packet matched with a pending request, round trip time 0.00 sec
+
+RADIUS packet matching with station
+decapsulated EAP packet (code=1 id=197 len=10) from RADIUS server: EAP-Request-TLS (13)
+EAPOL: Received EAP-Packet frame
+EAPOL: SUPP_BE entering state REQUEST
+EAPOL: getSuppRsp
+EAP: EAP entering state RECEIVED
+EAP: Received EAP-Request id=197 method=13 vendor=0 vendorMethod=0
+EAP: EAP entering state GET_METHOD
+CTRL-EVENT-EAP-PROPOSED-METHOD vendor=0 method=13
+EAP: Status notification: accept proposed method (param=TLS)
+EAP: Initialize selected EAP method: vendor 0 method 13 (TLS)
+EAP-TLS: Private key not configured
+EAP: Failed to initialize EAP method: vendor 0 method 13 (TLS)
+EAP: Building EAP-Nak (requested type 13 vendor=0 method=0 not allowed)
+EAP: allowed methods - hexdump(len=0):
+EAP: EAP entering state SEND_RESPONSE
+EAP: EAP entering state IDLE
+EAPOL: SUPP_BE entering state RESPONSE
+EAPOL: txSuppRsp
+WPA: eapol_test_eapol_send(type=0 len=6)
+TX EAP -> RADIUS - hexdump(len=6): 02 c5 00 06 03 00
+Encapsulating EAP message into a RADIUS packet
+  Copied RADIUS State Attribute
+Sending RADIUS message to authentication server
+RADIUS message: code=1 (Access-Request) identifier=1 length=148
+   Attribute 80 (Message-Authenticator) length=18
+      Value: 463d6fe2e1f435fb67e2d5b511510288
+   Attribute 1 (User-Name) length=17
+      Value: 'sin-certificado'
+   Attribute 4 (NAS-IP-Address) length=6
+      Value: 127.0.0.1
+   Attribute 31 (Calling-Station-Id) length=19
+      Value: '02-00-00-00-00-01'
+   Attribute 12 (Framed-MTU) length=6
+      Value: 1400
+   Attribute 61 (NAS-Port-Type) length=6
+      Value: 19
+   Attribute 6 (Service-Type) length=6
+      Value: 2
+   Attribute 77 (Connect-Info) length=24
+      Value: 'CONNECT 11Mbps 802.11b'
+   Attribute 79 (EAP-Message) length=8
+      Value: 02c500060300
+   Attribute 24 (State) length=18
+      Value: e574f556e5b1f824f0e7f701f642f282
+RADIUS: Send 148 bytes to the server
+Next RADIUS client retransmit in 3 seconds
+EAPOL: SUPP_BE entering state RECEIVE
+Received 44 bytes from RADIUS server
+Received RADIUS message
+RADIUS message: code=3 (Access-Reject) identifier=1 length=44
+   Attribute 80 (Message-Authenticator) length=18
+      Value: 52e2d8b4dcbfb2b5aec5fcf80eabc760
+   Attribute 79 (EAP-Message) length=6
+      Value: 04c50004
+STA 02:00:00:00:00:01: Received RADIUS packet matched with a pending request, round trip time 1.00 sec
+
+RADIUS packet matching with station
+decapsulated EAP packet (code=4 id=197 len=4) from RADIUS server: EAP Failure
+EAPOL: Received EAP-Packet frame
+EAPOL: SUPP_BE entering state REQUEST
+EAPOL: getSuppRsp
+EAP: EAP entering state RECEIVED
+EAP: Received EAP-Failure
+EAP: Status notification: completion (param=failure)
+EAP: EAP entering state FAILURE
+CTRL-EVENT-EAP-FAILURE EAP authentication failed
+EAPOL: SUPP_PAE entering state HELD
+EAPOL: SUPP_BE entering state RECEIVE
+EAPOL: SUPP_BE entering state FAIL
+EAPOL: SUPP_BE entering state IDLE
+eapol_sm_cb: result=0
+EAPOL: EAP key not available
+EAPOL: EAP Session-Id not available
+WPA: Clear old PMK and PTK
+MPPE keys OK: 0  mismatch: 1
+FAILURE

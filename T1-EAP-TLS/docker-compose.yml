@@ -1,0 +1,80 @@
+services:
+  step-ca:
+    image: smallstep/step-ca:latest
+    container_name: step-ca
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+
+    volumes:
+      - ./pki:/home/step
+      - ./step/templates:/home/step/templates:ro
+
+    environment:
+      - STEPPATH=/home/step
+      - DOCKER_STEPCA_INIT_NAME=EMPRESA-CA
+      - DOCKER_STEPCA_INIT_DNS_NAMES=ca,localhost,172.30.0.10
+      - DOCKER_STEPCA_INIT_PROVISIONER_NAME=admin
+
+    networks:
+      lab:
+        ipv4_address: 172.30.0.10
+        aliases:
+          - ca
+
+  freeradius:
+    build:
+      context: ./freeradius
+
+    container_name: freeradius
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:1812:1812/udp"
+      - "127.0.0.1:1813:1813/udp"
+
+    volumes:
+      - ./freeradius/certs:/etc/freeradius/3.0/certs
+      - ./freeradius/config/clients.conf:/etc/freeradius/3.0/clients.conf:ro
+      - ./freeradius/config/eap:/etc/freeradius/3.0/mods-enabled/eap:ro
+      - ./freeradius/config/ldap:/etc/freeradius/3.0/mods-enabled/ldap:ro
+      - ./freeradius/config/default:/etc/freeradius/3.0/sites-enabled/default:ro
+      - ./freeradius/config/authorize:/etc/freeradius/3.0/mods-config/files/authorize:ro
+      - ./clients:/clients:ro
+    depends_on:
+      - step-ca
+
+    networks:
+      lab:
+        ipv4_address: 172.30.0.20
+
+  ldap:
+    image: osixia/openldap:1.5.0
+    container_name: ldap
+    restart: unless-stopped
+
+    environment:
+      LDAP_ORGANISATION: "EMPRESA"
+      LDAP_DOMAIN: "empresa.local"
+      LDAP_ADMIN_PASSWORD: "admin"
+      LDAP_TLS: "false"
+
+    volumes:
+      - ./ldap:/container/service/slapd/assets/config/bootstrap/ldif/custom
+
+    command: --copy-service
+
+    networks:
+      lab:
+        ipv4_address: 172.30.0.30
+
+networks:
+
+  lab:
+    driver: bridge
+
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
